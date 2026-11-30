@@ -1,0 +1,10 @@
+# hadolint Dockerfile lint (README §11). The PR CI fails on error-level rules,
+# e.g. DL3007 (":latest" tag) or DL3002 (last USER is root).
+failure-threshold: error
+trustedRegistries:
+  - docker.io
+override:
+  error:
+    - DL3002  # last USER should not be root
+    - DL3007  # don't use :latest
+    - DL3006  # always tag the image version

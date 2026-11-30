@@ -1,0 +1,53 @@
+# Project-specific Semgrep rules (README §11, owner: Taingchhay).
+# CI runs these together with the public rulesets: p/python, p/typescript, p/react.
+rules:
+  - id: atb-http-call-without-timeout
+    languages: [python]
+    severity: ERROR
+    message: >-
+      HTTP call without a timeout can hang the service if the other side is
+      down. Pass timeout=... (use the shared HTTP client helper from the
+      service template).
+    patterns:
+      - pattern-either:
+          - pattern: requests.$METHOD(...)
+          - pattern: httpx.$METHOD(...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(get|post|put|patch|delete|head|request)$
+      - pattern-not: requests.$METHOD(..., timeout=$T, ...)
+      - pattern-not: httpx.$METHOD(..., timeout=$T, ...)
+
+  - id: atb-sql-string-formatting
+    languages: [python]
+    severity: ERROR
+    message: >-
+      SQL built with string formatting allows SQL injection. Use SQLAlchemy
+      bound parameters, e.g. text("SELECT ... WHERE id = :id"), {"id": order_id}.
+    pattern-either:
+      - pattern: text(f"...")
+      - pattern: sqlalchemy.text(f"...")
+      - pattern: text("..." % ...)
+      - pattern: text("...".format(...))
+      - pattern: $CONN.execute(f"...", ...)
+
+  - id: atb-fastapi-debug-enabled
+    languages: [python]
+    severity: ERROR
+    message: FastAPI debug mode returns stack traces to clients. Keep debug off.
+    pattern: FastAPI(..., debug=True, ...)
+
+  - id: atb-react-dangerously-set-inner-html
+    languages: [typescript]
+    severity: ERROR
+    message: dangerouslySetInnerHTML can inject scripts (XSS). Render text instead.
+    pattern: <$EL dangerouslySetInnerHTML={$X} />
+
+  - id: atb-frontend-direct-backend-url
+    languages: [typescript]
+    severity: WARNING
+    message: >-
+      Call the backend through src/app/api (relative /api/... via the
+      gateway), not a hard-coded host. Absolute URLs bypass the gateway and
+      break the CSP.
+    pattern: fetch("=~/^https?:\/\//", ...)

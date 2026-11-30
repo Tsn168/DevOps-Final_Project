@@ -1,0 +1,27 @@
+# Gitleaks secret scanning (README §11, owner: Taingchhay).
+# Used by the pre-commit hook and the PR CI secret-scan step.
+title = "Autonomous Trading Bot secret scanning"
+
+[extend]
+# Start from gitleaks' built-in rules (AWS, GitHub, Telegram, private keys, ...)
+useDefault = true
+
+[[rules]]
+id = "dockerhub-pat"
+description = "Docker Hub personal access token (used by Jenkins to push images)"
+regex = '''\bdckr_pat_[A-Za-z0-9_-]{27,}\b'''
+keywords = ["dckr_pat_"]
+
+[[rules]]
+id = "atb-env-secret-assignment"
+description = "Secret-looking value assigned to one of our env variables"
+regex = '''(?i)\b(TELEGRAM_BOT_TOKEN|DOCKERHUB_TOKEN|POSTGRES_PASSWORD|RABBITMQ_DEFAULT_PASS|GRAFANA_ADMIN_PASSWORD)\s*[=:]\s*["']?([^\s"'$<{]{8,})'''
+secretGroup = 2
+keywords = ["telegram_bot_token", "dockerhub_token", "postgres_password", "rabbitmq_default_pass", "grafana_admin_password"]
+
+[allowlist]
+description = "Lockfiles and the env template (placeholders only)"
+paths = [
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)\.env\.example$''',
+]
