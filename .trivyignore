@@ -1,0 +1,5 @@
+# Trivy accepted-risk list (README §11 gate policy).
+# Only add a CVE here with: the CVE id, why it is not exploitable in our
+# image, who approved it, and an expiry date. Example:
+#
+# CVE-2099-0001  # openssl in base image, not reachable (no TLS server); approved Taingchhay; exp:2027-01-31
