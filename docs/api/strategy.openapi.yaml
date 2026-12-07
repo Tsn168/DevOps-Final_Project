@@ -1,0 +1,276 @@
+openapi: 3.1.0
+info:
+  title: ATB Strategy Service
+  description: SMA crossover strategy engine (paper trading).
+  version: 0.1.0
+paths:
+  /health:
+    get:
+      tags:
+      - ops
+      summary: Health
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthOut'
+  /strategies:
+    get:
+      tags:
+      - strategies
+      summary: Get Strategies
+      operationId: get_strategies_strategies_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/StrategyOut'
+                type: array
+                title: Response Get Strategies Strategies Get
+  /strategies/{strategy_id}:
+    put:
+      tags:
+      - strategies
+      summary: Update Strategy
+      operationId: update_strategy_strategies__strategy_id__put
+      parameters:
+      - name: strategy_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Strategy Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StrategyUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StrategyOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /signals:
+    get:
+      tags:
+      - signals
+      summary: Get Signals
+      operationId: get_signals_signals_get
+      parameters:
+      - name: symbol
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 32
+          - type: 'null'
+          title: Symbol
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SignalOut'
+                title: Response Get Signals Signals Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /strategies/{strategy_id}/run:
+    post:
+      tags:
+      - strategies
+      summary: Run Strategy
+      operationId: run_strategy_strategies__strategy_id__run_post
+      parameters:
+      - name: strategy_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Strategy Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignalOut'
+        '502':
+          description: Market Data returned unusable candles
+        '503':
+          description: Market Data unreachable
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+components:
+  schemas:
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    HealthOut:
+      properties:
+        status:
+          type: string
+          title: Status
+          default: ok
+        service:
+          type: string
+          title: Service
+          default: strategy
+      type: object
+      title: HealthOut
+    SignalOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        strategy_id:
+          type: string
+          title: Strategy Id
+        symbol:
+          type: string
+          title: Symbol
+        signal:
+          $ref: '#/components/schemas/SignalType'
+        price:
+          type: string
+          title: Price
+        indicators:
+          additionalProperties:
+            type: string
+          type: object
+          title: Indicators
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - strategy_id
+      - symbol
+      - signal
+      - price
+      - created_at
+      title: SignalOut
+    SignalType:
+      type: string
+      enum:
+      - BUY
+      - SELL
+      - HOLD
+      title: SignalType
+    StrategyOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        name:
+          type: string
+          title: Name
+        symbol:
+          type: string
+          title: Symbol
+        enabled:
+          type: boolean
+          title: Enabled
+        params:
+          additionalProperties: true
+          type: object
+          title: Params
+      type: object
+      required:
+      - id
+      - name
+      - symbol
+      - enabled
+      - params
+      title: StrategyOut
+    StrategyUpdate:
+      properties:
+        symbol:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Symbol
+        enabled:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Enabled
+        params:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Params
+      additionalProperties: false
+      type: object
+      title: StrategyUpdate
+      description: Body of PUT /strategies/{id}; every field is optional.
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError

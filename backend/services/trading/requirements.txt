@@ -1,3 +1,8 @@
-# Runtime dependencies. FastAPI, httpx, SQLAlchemy, aio-pika etc. are added
-# when the service is moved onto backend/service-template (A0, Inike).
+# Runtime dependencies. SQLAlchemy, Alembic, aio-pika etc. are added when the
+# service is moved onto backend/service-template (A0, Inike).
 pydantic==2.14.4
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+httpx==0.28.1
+tenacity==9.2.1
+prometheus-client==0.26.0

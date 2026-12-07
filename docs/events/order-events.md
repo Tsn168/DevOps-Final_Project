@@ -1,6 +1,6 @@
-# Order events (`order.filled`, `order.rejected`): DRAFT
+# Event contract (`order.filled`, `order.rejected`, `strategy.signal`)
 
-**Status:** proposal by Taingchhay (Trading). **To be agreed with Somnang** (Notification Service consumer) in the API contract session (README D1). Implemented in `backend/services/trading/app/domain/events.py`.
+**Status:** **agreed** (Taingchhay, Trading → Somnang, Notification, 2026-12-07). Implemented by the publishers in `backend/services/trading/app/domain/events.py` and `backend/services/strategy/app/events.py`, and by the consumer in `backend/services/notification/app/consumer.py`.
 
 ## Transport
 
@@ -10,7 +10,7 @@
 | Exchange | `atb.events`, type **topic**, durable (shared with `strategy.signal` from the Strategy Service) |
 | Routing keys | `order.filled`, `order.rejected` |
 | Publisher | Trading Service, after the order is saved to `trading-db` |
-| Consumer | Notification Service: a durable queue (e.g. `notification.events`) bound to `order.*` and `strategy.signal` |
+| Consumer | Notification Service: durable queue `notification.events`, bound to `order.*` and `strategy.signal` |
 | Delivery | Persistent messages (`delivery_mode=2`), `content_type=application/json` |
 | Message ID | AMQP `message_id` = `event_id`, so consumers can drop duplicates |
 
@@ -57,14 +57,48 @@ If RabbitMQ is down, the order is **still processed and saved**. Publishing fail
 
 Money and quantities are **strings** (8 decimal places).
 
-## Suggested Telegram messages (Notification Service)
+## Strategy signals (`strategy.signal`)
+
+Published by the Strategy Service after a signal is stored — **only for BUY and SELL** (HOLD signals would flood the queue every interval). Same envelope as the order events:
+
+```json
+{
+  "event_id": "0f6f9a52-6a4b-4f6e-9f6b-3a1d1e7c2b10",
+  "event_type": "strategy.signal",
+  "version": 1,
+  "occurred_at": "2026-12-01T10:00:00Z",
+  "source": "strategy",
+  "request_id": "req-123",
+  "signal": {
+    "id": "sig-42",
+    "strategy_id": "sma-btc",
+    "symbol": "BTC/USDT",
+    "signal": "BUY",
+    "price": "97250.12345678",
+    "indicators": { "sma_fast": "97200.5", "sma_slow": "97000.0", "rsi": "48.2" }
+  }
+}
+```
+
+`signal` matches the `Signal` object returned by `GET /signals` (indicators are extra debug context). Notification only needs `symbol`, `signal` and `price`.
+
+## Telegram messages (implemented in the Notification Service)
 
 - `order.filled` BUY: `🟢 BUY 0.01 BTC/USDT @ 97,250.00 (fee 0.97)`
 - `order.filled` SELL: `🔴 SELL 0.01 BTC/USDT @ 98,100.00 (fee 0.98)`
 - `order.rejected`: `⚠️ BUY 0.5 BTC/USDT rejected: MAX_POSITION_EXCEEDED`
+- `strategy.signal`: `📈 BTC/USDT BUY @ 97,250.12`
+- Pipeline (from Jenkins): `✅ Pipeline atb-main #42 success — <url>`
 
-## Questions for Somnang
+## Answers from Somnang (Notification Service)
 
-1. Is one shared `atb.events` topic exchange OK for both Strategy and Trading events?
-2. Does Notification need anything beyond the `order` object (e.g. current equity)? If so, it calls Portfolio itself rather than us adding it here.
-3. Queue name and dead-letter queue on your side?
+1. **Yes** — one shared `atb.events` topic exchange for both Strategy and Trading events.
+2. **No extra fields needed.** Notification sends from the event body only. It calls Portfolio (`GET /performance`) separately for the daily PnL summary, not on every event.
+3. Queue: durable **`notification.events`**, bindings `order.*` and `strategy.signal`, `prefetch_count=10`. No dead-letter queue for now: a malformed or unhandled message is logged and acked (delivery failures are recorded as `FAILED` in the dashboard), so they cannot block the queue. A DLX can be added later without changing the message format.
+
+## Consumer rules (Notification Service)
+
+- **Dedupe:** a notification whose `event_id` already exists is dropped (at-least-once delivery → effectively-once notifications).
+- **Preferences:** skipped when muted, when the event type isn't subscribed, or when no Telegram chat ID is saved.
+- **Pipeline messages always send** (operational alerts), regardless of mute/subscriptions.
+- **Fault isolation:** Telegram failures are recorded with status `FAILED`; the message is acked so a broken token never loops forever.

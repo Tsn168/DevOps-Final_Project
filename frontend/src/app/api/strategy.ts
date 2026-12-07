@@ -9,7 +9,8 @@ export interface Strategy {
   name: string;
   symbol: string;
   enabled: boolean;
-  params: Record<string, number>;
+  /** Numbers as sent by the dashboard; decimals (e.g. trade_quantity) as strings. */
+  params: Record<string, number | string>;
 }
 
 export interface Signal {

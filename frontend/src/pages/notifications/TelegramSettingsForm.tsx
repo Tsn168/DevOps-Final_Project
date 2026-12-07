@@ -97,7 +97,7 @@ function SettingsEditor({ initial }: { initial: NotificationSettings }) {
       />
       <CheckboxField
         label="Mute notifications"
-        hint="Events are still recorded in the feed."
+        hint="Subscribed events are not sent while muted."
         checked={values.muted}
         onChange={setMuted}
       />

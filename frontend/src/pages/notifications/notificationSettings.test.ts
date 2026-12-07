@@ -10,13 +10,15 @@ import {
 
 describe('validateSettings', () => {
   it('accepts numeric and @channel chat IDs', () => {
-    expect(
-      validateSettings({ events: [], telegram_chat_id: '-1001234567890', muted: false }),
-    ).toEqual({});
-    expect(validateSettings({ events: [], telegram_chat_id: ' 12345 ', muted: true })).toEqual({});
-    expect(
-      validateSettings({ events: [], telegram_chat_id: '@team_alerts', muted: false }),
-    ).toEqual({});
+    expect(validateSettings({ events: [], telegram_chat_id: '-1001234567890', muted: false }))
+      .toEqual({});
+    expect(validateSettings({ events: [], telegram_chat_id: ' 12345 ', muted: true })).toEqual(
+      {},
+    );
+
+    
+    expect(validateSettings({ events: [], telegram_chat_id: '@team_alerts', muted: false }))
+      .toEqual({});
   });
 
   it.each(['', 'my channel', 'abc', '@ab'])('rejects chat ID %j', (chatId) => {
