@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   ChartWrapper,
+  CheckboxField,
   DataTable,
   EmptyState,
   ErrorState,
@@ -51,6 +52,16 @@ describe('shared components', () => {
     const input = screen.getByLabelText('Qty');
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription('Required');
+  });
+
+  it('CheckboxField toggles through its accessible label', async () => {
+    const onChange = vi.fn();
+    render(<CheckboxField label="Enabled" hint="Runs on a schedule" onChange={onChange} />);
+    const box = screen.getByLabelText('Enabled');
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription('Runs on a schedule');
+    await userEvent.click(box);
+    expect(onChange).toHaveBeenCalled();
   });
 
   it('formatters handle null and invalid values', () => {

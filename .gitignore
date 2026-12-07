@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+
+# Python caches and test/coverage output
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend build output
+dist/
+coverage/
