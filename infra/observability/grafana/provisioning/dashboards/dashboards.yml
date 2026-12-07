@@ -1,0 +1,19 @@
+# Dashboard provider (README §10.3: dashboards as code).
+# The dashboards themselves live in ../dashboards/ and are mounted into the
+# container at /var/lib/grafana/dashboards (see ../../README.md for the
+# compose snippet).
+
+apiVersion: 1
+
+providers:
+  - name: atb-dashboards
+    orgId: 1
+    folder: "ATB"
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    foldersFromFilesStructure: false
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

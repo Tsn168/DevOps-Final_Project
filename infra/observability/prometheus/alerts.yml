@@ -1,0 +1,99 @@
+# Alert rules (README §10.3 stretch: "service down > 1m" or "error rate > 5%"
+# -> Telegram). Prometheus only evaluates rules; delivery needs Alertmanager
+# plus a Telegram receiver, which is not in the repo yet. Until then these
+# rules are still useful: they show up as ALERTS in Prometheus /alerts and can
+# be graphed in Grafana with `ALERTS{alertstate="firing"}`.
+#
+# Validate with: promtool check rules prometheus/alerts.yml
+
+groups:
+  - name: availability
+    rules:
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} is down"
+          description: >-
+            Prometheus has failed to scrape {{ $labels.job }}
+            ({{ $labels.instance }}) for more than 1 minute.
+
+  - name: http-red
+    rules:
+      - alert: HighErrorRate
+        # 5xx share of all requests, per service, over the last 5 minutes.
+        # `service` comes from the static target labels in prometheus.yml;
+        # `status` is the label prometheus-fastapi-instrumentator puts on
+        # http_requests_total (and the trading service's counter would need
+        # to match). Services with no traffic yield no series, hence no alert.
+        expr: >-
+          (
+            sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
+            /
+            sum by (service) (rate(http_requests_total[5m]))
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} 5xx rate above 5%"
+          description: >-
+            {{ $labels.service }} has been returning more than 5% 5xx
+            responses for 5 minutes (current ratio:
+            {{ $value | humanizePercentage }}).
+
+      - alert: HighLatencyP95
+        # p95 request latency over 5m, per service, from the instrumentator
+        # histogram. 1s threshold matches the README stretch goal.
+        expr: >-
+          histogram_quantile(
+            0.95,
+            sum by (service, le) (rate(http_request_duration_seconds_bucket[5m]))
+          ) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} p95 latency above 1s"
+          description: >-
+            {{ $labels.service }} p95 request latency has been above 1 second
+            for 5 minutes (current p95: {{ $value | humanizeDuration }}).
+
+  - name: exchange
+    rules:
+      - alert: ExchangeFetchFailing
+        # market-data increments atb_exchange_fetch_errors_total{operation=...}
+        # after retries are exhausted. Any sustained increase is a real
+        # exchange/outage problem, not routine jitter.
+        expr: >-
+          sum by (instance) (rate(atb_exchange_fetch_errors_total[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Exchange fetches are failing"
+          description: >-
+            Market-data is recording exchange fetch errors
+            ({{ $value | humanize }}/s over 5m). Check the exchange status page
+            and the market-data logs for the failing operation.
+
+  - name: business
+    rules:
+      - alert: NoTradesInAnHour
+        # "Silence" check for the demo: the bot is alive but stopped trading.
+        # increase() over 1h is 0 when no orders were recorded. Ignored while
+        # the trading service itself is down (ServiceDown covers that case).
+        expr: >-
+          sum by (instance) (increase(atb_orders_total[1h])) == 0
+          and on (instance) up{job="trading"} == 1
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "No trades in the last hour"
+          description: >-
+            The trading service is up but has recorded no orders in the last
+            hour. Verify the strategy scheduler, market data freshness and the
+            risk rules.

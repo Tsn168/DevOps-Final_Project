@@ -29,6 +29,14 @@ alembic upgrade head
 - `GET /health` — database readiness
 - `GET /metrics` — Prometheus metrics, including exchange fetch failures and latency
 
+`{symbol}` on both `/prices` and `/candles` accepts a configured pair in either spelling: `BTC/USDT` (as returned by `GET /symbols`) or `BTCUSDT` (no slash, as the Trading and Portfolio clients send it). Matching is case-insensitive, so `btcusdt` works too. The response's `symbol` field always uses the configured display form (`BTC/USDT`), whichever spelling the request used, so consumers can key their maps on it. An unconfigured pair returns `404 {"detail":"Symbol is not configured"}`; a pair matching two configured entries that differ only by case or separator is treated the same way.
+
+```text
+GET /prices/BTCUSDT      -> 200 {"symbol":"BTC/USDT", "price":"65000.000000000000", ...}
+GET /prices/BTC%2FUSDT   -> 200 {"symbol":"BTC/USDT", ...}
+GET /prices/DOGE/USDT    -> 404 {"detail":"Symbol is not configured"}
+```
+
 Exchange calls use a timeout and bounded exponential retries. If an exchange request fails, previously stored prices and candles remain available. If no cached data exists, the affected request returns `503` rather than presenting missing data as a successful response.
 
 ## Checks

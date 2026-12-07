@@ -1,0 +1,83 @@
+# Loki 3.x, single-binary mode, filesystem storage (README §10.1).
+# Intended volume layout: the compose volume is mounted at /loki and the
+# process runs as the image's default uid/gid (10001:10001, "loki" user), so
+# the host directory must be writable by 10001 (see ../README.md).
+# Validate with: docker compose -f docker-compose.standalone.yml up loki
+
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_level: info
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+storage_config:
+  tsdb_shipper:
+    active_index_directory: /loki/tsdb-index
+    cache_location: /loki/tsdb-cache
+  filesystem:
+    directory: /loki/chunks
+
+limits_config:
+  # 7 days of logs; also enforced by the compactor below.
+  retention_period: 168h
+  # Deliberately false: Loki rejects the WHOLE push when any single line in it
+  # is older than max_age, so a container with an old log file (or a replayed
+  # json-file) would lose its new lines too. Promtail then logs
+  # "final error sending batch" and drops the batch. Retention is still
+  # enforced by the compactor, so stale lines are deleted, not kept forever.
+  reject_old_samples: false
+  reject_old_samples_max_age: 168h
+  creation_grace_period: 10m
+  ingestion_rate_mb: 8
+  ingestion_burst_size_mb: 16
+  per_stream_rate_limit: 3MB
+  per_stream_rate_limit_burst: 15MB
+  max_query_series: 5000
+  max_query_lookback: 0
+  # Structured metadata is how Promtail ships request_id/level without
+  # exploding the stream cardinality (Loki 3.x feature).
+  allow_structured_metadata: true
+  max_entries_limit_per_query: 5000
+
+compactor:
+  working_directory: /loki/compactor
+  compaction_interval: 10m
+  retention_enabled: true
+  retention_delete_delay: 2h
+  retention_delete_worker_count: 150
+  delete_request_store: filesystem
+
+# Single-binary mode still needs the ruler to be disabled explicitly so it
+# does not try to reach a remote ruler backend.
+ruler:
+  storage:
+    type: local
+    local:
+      directory: /loki/rules
+  rule_path: /loki/rules-temp
+
+analytics:
+  reporting_enabled: false

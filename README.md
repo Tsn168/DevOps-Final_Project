@@ -716,12 +716,12 @@ Every backend service also has to meet the **backend Definition of Done** in [§
 
 #### A4. Portfolio Service — **Rayu**
 
-- [ ] Endpoints: `/balance`, `/positions`, `POST /trades`, `/trades`, `/performance`, `POST /reset`
-- [ ] Starting virtual balance (10,000 USDT); position + average entry price tracking
-- [ ] Realised / unrealised PnL, equity, win rate (calls Market Data for mark prices)
-- [ ] `portfolio-db` schema + migration (balances, positions, trades)
-- [ ] Unit tests for PnL math; API tests; integration test Portfolio → Market Data
-- [ ] Metric: `atb_portfolio_equity_usd`; Dockerfile
+- [x] Endpoints: `/balance`, `/positions`, `POST /trades`, `/trades`, `/performance`, `POST /reset`
+- [x] Starting virtual balance (10,000 USDT); position + average entry price tracking
+- [x] Realised / unrealised PnL, equity, win rate (calls Market Data for mark prices)
+- [x] `portfolio-db` schema + migration (balances, positions, trades)
+- [x] Unit tests for PnL math; API tests; integration test Portfolio → Market Data
+- [x] Metric: `atb_portfolio_equity_usd`; Dockerfile
 
 #### A5. Notification Service — **Somnang**
 
@@ -780,10 +780,10 @@ Every page also has to meet the **frontend Definition of Done** in [§18](#18-co
 
 #### B4. Overview + Portfolio pages — **Rayu**
 
-- [ ] Overview: equity, today's PnL, bot on/off status, last 5 trades
-- [ ] Portfolio: balances, open positions with unrealised PnL, trade ledger, equity-curve chart
-- [ ] "Reset portfolio" button with confirm dialog
-- [ ] Component tests
+- [x] Overview: equity, today's PnL, bot on/off status, last 5 trades
+- [x] Portfolio: balances, open positions with unrealised PnL, trade ledger, equity-curve chart
+- [x] "Reset portfolio" button with confirm dialog
+- [x] Component tests
 
 #### B5. Notifications page — **Somnang**
 
@@ -843,11 +843,11 @@ Every page also has to meet the **frontend Definition of Done** in [§18](#18-co
 
 #### C6. Observability — **Rayu**
 
-- [ ] Prometheus (scrape all services, node-exporter, cAdvisor), Loki + Promtail, Grafana in Compose
-- [ ] Logging + metric naming conventions shared with the team
-- [ ] Dashboards as code: Service Overview, Infrastructure, Trading Bot, Logs, CI/CD + DORA
-- [ ] Error-investigation demo rehearsed + blameless postmortem in `docs/`
-- [ ] *Stretch:* Alertmanager → Telegram
+- [x] Prometheus (scrape all services, node-exporter, cAdvisor), Loki + Promtail, Grafana in Compose
+- [x] Logging + metric naming conventions shared with the team
+- [x] Dashboards as code: Service Overview, Infrastructure, Trading Bot, Logs, CI/CD + DORA
+- [ ] Error-investigation demo rehearsed + blameless postmortem in `docs/` (runbook + worked postmortem written; **rehearsal pending** — needs the root `docker-compose.yml`)
+- [ ] *Stretch:* Alertmanager → Telegram (rules load and evaluate in Prometheus; **delivery not wired** — no Alertmanager container, `alerting:` block still commented)
 
 #### C7. Pipeline notifications & releases — **Somnang**
 

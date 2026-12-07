@@ -1,0 +1,63 @@
+# Grafana datasources (README §10.1 / §10.2).
+#
+# The `uid`s are the contract used by every dashboard JSON in
+# ../dashboards/*.json: `prometheus` and `loki`. Dashboards are provisioned
+# with hard-coded datasource uids and no __inputs, so renaming a uid breaks
+# every panel.
+#
+# URLs are env-var driven. Grafana expands only the bare `${VAR}` form: it has
+# no default-value syntax, so `${PROMETHEUS_URL:-http://prometheus:9090}` would
+# be provisioned as an EMPTY url (verified against grafana/grafana-oss:11.3.0).
+# The container defaults therefore live where compose can actually supply them:
+#
+#   PROMETHEUS_URL=${PROMETHEUS_URL:-http://prometheus:9090}
+#   LOKI_URL=${LOKI_URL:-http://loki:3100}
+#
+# Both the standalone compose in ../../docker-compose.observability.yml and the
+# root-compose snippet in ../../README.md set these. Setting them by hand
+# instead of using compose? Export both before starting Grafana, otherwise the
+# datasources are provisioned with an empty URL and every panel errors.
+
+apiVersion: 1
+
+deleteDatasources:
+  - name: Prometheus
+    orgId: 1
+  - name: Loki
+    orgId: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    orgId: 1
+    url: ${PROMETHEUS_URL}
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: POST
+      timeInterval: 15s
+      manageAlerts: true
+      prometheusType: Prometheus
+      prometheusVersion: "3.1.0"
+      cacheLevel: High
+      incrementalQuerying: true
+      disableRecordingRules: false
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    orgId: 1
+    url: ${LOKI_URL}
+    editable: false
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        # Makes request_id clickable in the logs panel: jump from a log line
+        # to every other line with the same id (README §10.1 step 3).
+        - datasourceUid: loki
+          matcherRegex: '"request_id":\s*"([^"]+)"'
+          name: request_id
+          url: '$${__value.raw}'
