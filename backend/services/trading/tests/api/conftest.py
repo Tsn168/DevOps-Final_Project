@@ -6,13 +6,14 @@ from decimal import Decimal
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.clients import MarketDataClient, PortfolioClient
+from app.config import Settings
 from app.domain.broker import PaperBroker
 from app.domain.events import OrderEvent
-from app.main import create_app
-from app.service import TradingService
+from app.factory import create_app
 
 
 @dataclass
@@ -51,6 +52,13 @@ class FakeUpstream:
 class RecordingPublisher:
     def __init__(self) -> None:
         self.events: list[OrderEvent] = []
+        self.started = self.closed = False
+
+    async def start(self) -> None:
+        self.started = True
+
+    async def close(self) -> None:
+        self.closed = True
 
     async def publish(self, event: OrderEvent) -> None:
         self.events.append(event)
@@ -67,21 +75,22 @@ def publisher() -> RecordingPublisher:
 
 
 @pytest.fixture
-def service(upstream: FakeUpstream, publisher: RecordingPublisher) -> TradingService:
+def app(upstream: FakeUpstream, publisher: RecordingPublisher) -> FastAPI:
     transport = httpx.MockTransport(upstream.handle)
-    return TradingService(
+    return create_app(
+        Settings(database_url="sqlite://"),
         market=MarketDataClient(
             "market-data", httpx.AsyncClient(transport=transport, base_url="http://md"), 3, retry_wait_s=0
         ),
         portfolio=PortfolioClient(
             "portfolio", httpx.AsyncClient(transport=transport, base_url="http://pf"), 3, retry_wait_s=0
         ),
-        broker=PaperBroker(fee_pct=Decimal(0), slippage_pct=Decimal(0)),
         publisher=publisher,
+        broker=PaperBroker(fee_pct=Decimal(0), slippage_pct=Decimal(0)),
     )
 
 
 @pytest.fixture
-def client(service: TradingService):
-    with TestClient(create_app(service)) as c:
+def client(app: FastAPI):
+    with TestClient(app) as c:
         yield c

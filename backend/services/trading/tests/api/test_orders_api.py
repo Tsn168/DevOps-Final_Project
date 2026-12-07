@@ -1,3 +1,5 @@
+from fastapi.testclient import TestClient
+
 BUY = {"symbol": "BTC/USDT", "side": "BUY", "quantity": "1", "signal_id": "sig-1"}
 
 
@@ -151,6 +153,8 @@ def test_risk_rules_validation(client):
         == 422
     )
     assert client.put("/risk-rules", json={"max_position_pct": "10"}).status_code == 422
+    too_precise = {"max_position_pct": "10.12345", "stop_loss_pct": "5", "max_open_orders": 5}
+    assert client.put("/risk-rules", json=too_precise).status_code == 422
 
 
 def test_health_and_metrics(client):
@@ -160,3 +164,25 @@ def test_health_and_metrics(client):
     metrics = client.get("/metrics")
     assert metrics.status_code == 200
     assert 'atb_orders_total{side="BUY",status="FILLED"}' in metrics.text
+    assert "http_request_duration_seconds" in metrics.text
+
+
+def test_health_503_when_database_down(client, app, monkeypatch):
+    monkeypatch.setattr(app.state.service.orders, "ping", lambda: False)
+
+    assert client.get("/health").status_code == 503
+
+
+def test_request_id_generated_when_missing(client, upstream, publisher):
+    response = client.post("/orders", json=BUY)
+
+    request_id = response.headers["X-Request-ID"]
+    assert request_id
+    assert publisher.events[0].request_id == request_id
+    assert {c.headers.get("x-request-id") for c in upstream.calls} == {request_id}
+
+
+def test_lifespan_starts_and_closes_publisher(app, publisher):
+    with TestClient(app):
+        assert publisher.started
+    assert publisher.closed

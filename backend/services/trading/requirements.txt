@@ -1,8 +1,12 @@
-# Runtime dependencies. SQLAlchemy, Alembic, aio-pika etc. are added when the
-# service is moved onto backend/service-template (A0, Inike).
-pydantic==2.14.4
+aio-pika==10.2.3
+alembic==1.20.1
 fastapi==0.165.0
-uvicorn[standard]==0.54.0
 httpx==0.28.1
-tenacity==9.2.1
 prometheus-client==0.26.0
+prometheus-fastapi-instrumentator==8.1.0
+psycopg[binary]==3.3.9
+pydantic==2.14.4
+pydantic-settings==2.16.3
+sqlalchemy==2.1.9
+tenacity==9.2.1
+uvicorn[standard]==0.54.0
