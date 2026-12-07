@@ -25,6 +25,7 @@ from app.service import (
     poll_forever,
     refresh_candles,
 )
+from app.symbols import resolve_symbol
 
 VALID_TIMEFRAMES = {"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w"}
 request_id_context: contextvars.ContextVar[str | None] = contextvars.ContextVar(
@@ -128,8 +129,8 @@ def create_app(
 
     @app.get("/prices/{symbol:path}", response_model=PriceResponse)
     async def read_price(symbol: str, request: Request) -> PriceResponse:
-        normalized_symbol = symbol.upper()
-        if normalized_symbol not in config.tracked_symbols:
+        normalized_symbol = resolve_symbol(symbol, config.tracked_symbols)
+        if normalized_symbol is None:
             raise HTTPException(status_code=404, detail="Symbol is not configured")
         async with session_factory() as session:
             result = await get_cached_price(session, normalized_symbol)
@@ -151,8 +152,8 @@ def create_app(
         interval: str = Query(default="1m"),
         limit: int = Query(default=100, ge=1, le=1000),
     ) -> list[CandleResponse]:
-        normalized_symbol = symbol.upper()
-        if normalized_symbol not in config.tracked_symbols:
+        normalized_symbol = resolve_symbol(symbol, config.tracked_symbols)
+        if normalized_symbol is None:
             raise HTTPException(status_code=404, detail="Symbol is not configured")
         if interval not in VALID_TIMEFRAMES:
             raise HTTPException(status_code=422, detail="Unsupported candle interval")

@@ -1,0 +1,419 @@
+openapi: 3.1.0
+info:
+  title: Portfolio (Accounting) Service
+  version: 0.1.0
+  description: |
+    CONTRACT for the Portfolio Service (owner: Rayu). The accounting book of the
+    paper-trading bot: virtual balances, positions, the trade ledger and
+    realised / unrealised PnL. Called by the Trading Service (before an order is
+    risk-checked and when a fill is recorded) and by the Notification Service
+    (daily PnL summary).
+
+    Paths are relative to the service. Through the API gateway they are
+    prefixed with `/api/portfolio` (e.g. `GET /api/portfolio/balance`).
+
+    Money and quantities are decimal **strings** (8 decimal places) so no
+    precision is lost in JSON. The implementation never uses `float`.
+servers:
+  - url: /api/portfolio
+    description: Through the API gateway
+  - url: http://portfolio:8000
+    description: Inside the Docker network (service-to-service)
+
+tags:
+  - name: balance
+    description: Virtual cash balance
+  - name: positions
+    description: Open positions and their PnL
+  - name: trades
+    description: Trade ledger
+  - name: performance
+    description: Portfolio-level PnL, equity and win rate
+  - name: admin
+    description: Demo operations
+  - name: ops
+    description: Health and metrics
+
+paths:
+  /balance:
+    get:
+      tags: [balance]
+      summary: Current cash balance
+      description: |
+        A single object (not a list): Trading reads `balance["cash"]` to size an
+        order. The account is seeded with `starting_balance` USDT on first use.
+      operationId: getBalance
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The virtual USDT balance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Balance' }
+              example:
+                currency: USDT
+                cash: '9500.00000000'
+                updated_at: '2026-12-07T10:00:00Z'
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /positions:
+    get:
+      tags: [positions]
+      summary: Open positions with mark-to-market PnL
+      description: |
+        Mark price comes from the Market Data Service. If Market Data is
+        unreachable the endpoint does **not** fail: it falls back to the last
+        known price seen for that symbol, else to the position's average entry
+        price. Marking at the entry price makes `unrealized_pnl` exactly
+        `0.00000000`; a *last known* price may differ from the entry, in which
+        case `unrealized_pnl` is non-zero. Either way the position is flagged
+        `mark_price_source: fallback`.
+
+        `mark_price_source` is per **position**: `market_data` for a live mark,
+        `fallback` for a degraded one. A non-finite, non-positive or absurdly
+        large market price is treated exactly like an outage.
+      operationId: listPositions
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Positions (empty array when nothing is held)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Position' }
+              example:
+                - symbol: BTC/USDT
+                  quantity: '0.01000000'
+                  avg_entry_price: '97250.00000000'
+                  mark_price: '98000.00000000'
+                  unrealized_pnl: '7.50000000'
+                  realized_pnl: '0.00000000'
+                  mark_price_source: market_data
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /trades:
+    post:
+      tags: [trades]
+      summary: Record a filled trade (called by the Trading Service)
+      description: |
+        Applies the fill to the ledger: cash, position quantity, average entry
+        price and realised PnL. **Idempotent on `order_id`**: replaying the
+        same `order_id` records nothing and returns the existing trade with
+        `200`. A SELL larger than the quantity held is rejected with `409`, as
+        is a fill whose amounts would not fit the `Numeric(24, 8)` money
+        columns (checked before anything is written). A request body whose
+        `quantity * price + fee` already exceeds `10^16` is a `422`.
+
+        Cash is allowed to go negative: this service records fills, the risk
+        rules (balance / position sizing) live in Trading.
+      operationId: recordTrade
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TradeRequest' }
+            example:
+              order_id: ord-1
+              symbol: BTC/USDT
+              side: BUY
+              quantity: '0.01000000'
+              price: '97250.00000000'
+              fee: '0.97250000'
+      responses:
+        '201':
+          description: Trade recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trade' }
+        '200':
+          description: This `order_id` was already recorded; the existing trade is returned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trade' }
+        '409': { $ref: '#/components/responses/TradeRejected' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    get:
+      tags: [trades]
+      summary: Trade ledger, newest first
+      operationId: listTrades
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: symbol
+          in: query
+          description: Filter by symbol
+          schema: { type: string, example: BTC/USDT }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 100 }
+      responses:
+        '200':
+          description: Trades
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Trade' }
+
+  /performance:
+    get:
+      tags: [performance]
+      summary: Equity, PnL and win rate
+      description: |
+        `equity = cash + Σ(quantity × mark price)`. Unrealised PnL uses the same
+        Market Data mark prices as `GET /positions`, with the same graceful
+        degradation when Market Data is down. Unlike `GET /positions`, the
+        `mark_price_source` flag here is the **aggregate**: `fallback` if any
+        held symbol had to degrade, `market_data` only when every mark was live.
+        `win_rate` is a **percentage** in `[0, 100]` (`62.5` means 62.5 %), rounded
+        to 2 decimals; `0.0` when no SELL was closed. Both consumers render it
+        with a `%` suffix (`frontend` overview page, Notification daily summary).
+      operationId: getPerformance
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Performance snapshot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Performance' }
+              example:
+                equity: '10012.50000000'
+                realized_pnl: '5.00000000'
+                today_realized_pnl: '5.00000000'
+                unrealized_pnl: '7.50000000'
+                win_rate: 62.5
+                starting_balance: '10000.00000000'
+                trades_count: 2
+                mark_price_source: market_data
+                updated_at: '2026-12-07T10:00:00Z'
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /reset:
+    post:
+      tags: [admin]
+      summary: Reset the demo portfolio
+      description: Restores `starting_balance` USDT and deletes every position and trade.
+      operationId: resetPortfolio
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Portfolio reset
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResetResult' }
+              example: { status: reset }
+
+  /health:
+    get:
+      tags: [ops]
+      summary: Liveness / readiness
+      operationId: health
+      responses:
+        '200':
+          description: Healthy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: ok, service: portfolio }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /metrics:
+    get:
+      tags: [ops]
+      summary: Prometheus metrics (incl. atb_portfolio_equity_usd)
+      operationId: metrics
+      responses:
+        '200':
+          description: Prometheus text format
+          content:
+            text/plain: {}
+
+components:
+  parameters:
+    RequestId:
+      name: X-Request-ID
+      in: header
+      description: Set by the gateway; forwarded on every downstream call and logged.
+      schema: { type: string }
+      required: false
+
+  schemas:
+    Decimal:
+      type: string
+      pattern: '^-?\d+(\.\d{1,8})?$'
+      example: '0.01000000'
+
+    TradeSide:
+      type: string
+      enum: [BUY, SELL]
+
+    Source:
+      type: string
+      enum: [market_data, fallback]
+      description: Where the mark price came from (`fallback` = Market Data unreachable)
+
+    Balance:
+      type: object
+      additionalProperties: false
+      required: [currency, cash, updated_at]
+      properties:
+        currency: { type: string, example: USDT }
+        cash:
+          allOf: [{ $ref: '#/components/schemas/Decimal' }]
+          description: Free quote-currency cash
+        updated_at: { type: string, format: date-time }
+
+    Position:
+      type: object
+      additionalProperties: false
+      required: [symbol, quantity, avg_entry_price, mark_price, unrealized_pnl, realized_pnl, mark_price_source]
+      properties:
+        symbol:
+          type: string
+          pattern: '^[A-Z0-9]{2,10}/[A-Z0-9]{2,10}$'
+          example: BTC/USDT
+        quantity: { $ref: '#/components/schemas/Decimal' }
+        avg_entry_price: { $ref: '#/components/schemas/Decimal' }
+        mark_price: { $ref: '#/components/schemas/Decimal' }
+        unrealized_pnl: { $ref: '#/components/schemas/Decimal' }
+        realized_pnl: { $ref: '#/components/schemas/Decimal' }
+        mark_price_source: { $ref: '#/components/schemas/Source' }
+
+    TradeRequest:
+      type: object
+      additionalProperties: false
+      required: [order_id, symbol, side, quantity, price, fee]
+      properties:
+        order_id:
+          type: string
+          maxLength: 64
+          description: Trading order ID; makes POST /trades idempotent
+          example: ord-1
+        symbol:
+          type: string
+          pattern: '^[A-Z0-9]{2,10}/[A-Z0-9]{2,10}$'
+          example: BTC/USDT
+        side: { $ref: '#/components/schemas/TradeSide' }
+        quantity:
+          allOf: [{ $ref: '#/components/schemas/Decimal' }]
+          description: Base-asset quantity, > 0
+        price:
+          allOf: [{ $ref: '#/components/schemas/Decimal' }]
+          description: Fill price, > 0
+        fee:
+          allOf: [{ $ref: '#/components/schemas/Decimal' }]
+          description: Absolute fee in quote currency, ≥ 0
+
+    Trade:
+      type: object
+      additionalProperties: false
+      required: [id, order_id, symbol, side, quantity, price, fee, created_at]
+      properties:
+        id: { type: string, example: '1' }
+        order_id: { type: string }
+        symbol: { type: string }
+        side: { $ref: '#/components/schemas/TradeSide' }
+        quantity: { $ref: '#/components/schemas/Decimal' }
+        price: { $ref: '#/components/schemas/Decimal' }
+        fee: { $ref: '#/components/schemas/Decimal' }
+        created_at: { type: string, format: date-time }
+
+    Performance:
+      type: object
+      additionalProperties: false
+      required: [equity, realized_pnl, today_realized_pnl, unrealized_pnl, win_rate, starting_balance, trades_count, updated_at]
+      properties:
+        equity:
+          allOf: [{ $ref: '#/components/schemas/Decimal' }]
+          description: cash + market value of all positions
+        realized_pnl: { $ref: '#/components/schemas/Decimal' }
+        today_realized_pnl:
+          allOf: [{ $ref: '#/components/schemas/Decimal' }]
+          description: Realised PnL of fills closed today (UTC), 8 decimal places.
+          example: '5.00000000'
+        unrealized_pnl: { $ref: '#/components/schemas/Decimal' }
+        win_rate:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+          description: |
+            Percentage of closed (SELL) trades with positive realised PnL:
+            `wins / closed × 100`, rounded to 2 decimals. `62.5` means 62.5 %.
+            `0.0` when no SELL was closed.
+          example: 62.5
+        starting_balance: { $ref: '#/components/schemas/Decimal' }
+        trades_count: { type: integer, minimum: 0 }
+        mark_price_source: { $ref: '#/components/schemas/Source' }
+        updated_at: { type: string, format: date-time }
+
+    ResetResult:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [reset] }
+
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, example: ok }
+        service: { type: string, example: portfolio }
+
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string }
+
+  responses:
+    ValidationError:
+      description: Request body failed validation (FastAPI format)
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              detail:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    loc: { type: array, items: { type: string } }
+                    msg: { type: string }
+                    type: { type: string }
+    TradeRejected:
+      description: |
+        The fill was refused and nothing was written. Two causes, both `409`:
+        (1) the SELL quantity exceeds what is currently held; (2) applying the
+        fill would put an amount outside the `Numeric(24, 8)` money columns
+        (e.g. cash would exceed 16 integer digits).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            oversell:
+              summary: SELL larger than the position
+              value: { detail: 'cannot sell 0.02000000 BTC/USDT: only 0.01000000 held' }
+            amount_out_of_range:
+              summary: The resulting amount cannot be stored
+              value: { detail: 'amount overflows Numeric(24, 8): Decimal("-17999999999990000.00000000")' }
+    ServiceUnavailable:
+      description: Database or a required dependency is unreachable
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { detail: 'database unavailable' }
+
+# What Trading (backend/services/trading/app/clients.py) and Notification
+# (backend/services/notification/app/portfolio.py) read from this service:
+#   GET /balance      -> { "cash": "9500.00000000", ... }
+#   GET /positions    -> [ { "symbol": "BTC/USDT", "quantity": "0.01000000", ... } ]
+#   GET /performance  -> { "equity": "...", "realized_pnl": "...", "unrealized_pnl": "...", "win_rate": 62.5 }
+#   POST /trades      <- { order_id, symbol, side, quantity, price, fee }  (decimal strings)

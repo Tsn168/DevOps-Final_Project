@@ -1,0 +1,122 @@
+# Prometheus scrape config for the ATB monorepo (README §10.2).
+#
+# ASSUMPTION: every target below is a compose *service name* on the default
+# compose network. The root docker-compose.yml does not exist yet; when it is
+# written it must define exactly these names:
+#   market-data, strategy, trading, portfolio, notification, gateway,
+#   prometheus, loki, promtail, grafana, node-exporter, cadvisor, rabbitmq
+# See ../README.md ("Assumed compose hostnames" and "Wiring into root compose").
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    env: "local"
+
+# Alert rules live next to this file; see alerts.yml for the rule contents.
+# They ARE loaded: promtool and Prometheus both accept this, and the dashboard
+# `ALERTS{alertstate="firing"}` queries only work when rules are evaluated.
+# Delivery (Alertmanager -> Telegram) is still a stretch goal, but alert
+# *evaluation* is what the /api/v1/rules endpoint and Grafana need.
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+# alerting:
+#   alertmanagers:
+#     - static_configs:
+#         - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  # ---- FastAPI services: each exposes /metrics (README §10.2) ----
+  # trading uses prometheus_client directly; market-data, strategy and
+  # notification use prometheus-fastapi-instrumentator (default prefix "").
+  - job_name: market-data
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["market-data:8000"]
+        labels:
+          service: market-data
+
+  - job_name: strategy
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["strategy:8000"]
+        labels:
+          service: strategy
+
+  - job_name: trading
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["trading:8000"]
+        labels:
+          service: trading
+
+  - job_name: portfolio
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["portfolio:8000"]
+        labels:
+          service: portfolio
+
+  - job_name: notification
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["notification:8000"]
+        labels:
+          service: notification
+
+  # ---- API gateway ----
+  # The Nginx gateway does NOT expose a Prometheus metrics endpoint (see
+  # infra/gateway/gateway.conf: it only serves /healthz and JSON access logs).
+  # Scraping /healthz gives `up{job="gateway"}` availability plus
+  # `probe_success`/`probe_http_status_code`-style signals only if you add a
+  # blackbox exporter. Without one, this job still yields `up` and
+  # `scrape_duration_seconds`, which is enough for the ServiceDown alert and
+  # the Service Overview dashboard's availability row.
+  # To get real HTTP metrics, add a `blackbox-exporter` service and replace
+  # this job with a blackbox relabel_config (example in ../README.md).
+  - job_name: gateway
+    metrics_path: /healthz
+    static_configs:
+      - targets: ["gateway:8080"]
+        labels:
+          service: gateway
+
+  # ---- Observability self-scrape ----
+  - job_name: prometheus
+    static_configs:
+      - targets: ["prometheus:9090"]
+        labels:
+          service: prometheus
+
+  # ---- Host + container metrics (README §10.2 USE metrics) ----
+  - job_name: node-exporter
+    static_configs:
+      - targets: ["node-exporter:9100"]
+        labels:
+          service: node-exporter
+
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+        labels:
+          service: cadvisor
+
+  # ---- Jenkins (CI/CD + DORA dashboards) ----
+  # Uncomment when infra/jenkins/ exposes the Prometheus plugin on :8080.
+  # - job_name: jenkins
+  #   metrics_path: /prometheus
+  #   static_configs:
+  #     - targets: ["jenkins:8080"]
+  #       labels:
+  #         service: jenkins
+
+  # ---- RabbitMQ (business metric: queue depth, README §10.2) ----
+  # Uncomment when the rabbitmq:3-management image (or
+  # rabbitmq:3-management-prometheus) is on the network. The
+  # rabbitmq_prometheus plugin serves :15692/metrics.
+  # - job_name: rabbitmq
+  #   static_configs:
+  #     - targets: ["rabbitmq:15692"]
+  #       labels:
+  #         service: rabbitmq

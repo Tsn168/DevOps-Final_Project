@@ -1,0 +1,169 @@
+# Promtail: Docker container logs -> Loki (README §10.1).
+#
+# Stream labels: job, service, container, stream, level
+# Structured metadata (queryable, not indexed): request_id, logger, method,
+#   path, uri, status, duration_ms, remote_addr, upstream
+#
+# The `service` label comes from the compose service name, which is exactly
+# the name Prometheus uses as `job` (market-data, strategy, trading,
+# portfolio, notification, gateway), so README §10.1 queries such as
+# {service="trading"} and {job="docker"} |= "<request_id>" both work.
+#
+# Requires /var/run/docker.sock mounted into the container (see ../README.md);
+# the log driver must be json-file (the Docker default).
+
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+  log_level: info
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+    tenant_id: ""            # auth_enabled: false in loki-config.yml
+
+scrape_configs:
+  - job_name: docker
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+
+    relabel_configs:
+      # Compose service name -> `service` stream label. Compose v2 puts the
+      # service name here; it matches the Prometheus job names by design.
+      # The Docker label is `com.docker.compose.service`; Promtail exposes it
+      # with every non-alphanumeric character replaced by `_`, i.e.
+      # `__meta_docker_container_label_com_docker_compose_service`. The shorter
+      # `..._label_compose_service` does NOT exist, so relying on it silently
+      # left `service` empty and fell back to the container name (verified with
+      # Promtail 3.3.2 `/service-discovery`).
+      - source_labels: ["__meta_docker_container_label_com_docker_compose_service"]
+        regex: "(.+)"
+        target_label: service
+
+      # Fallback for containers started outside compose (docker run): use the
+      # container name with its leading slash and -<replica> suffix removed,
+      # e.g. /devops-final_project-trading-1 -> devops-final_project-trading.
+      - source_labels: ["service", "__meta_docker_container_name"]
+        regex: "^;/?(.+?)(-[0-9]+)?$"
+        target_label: service
+        replacement: "${1}"
+
+      - source_labels: ["__meta_docker_container_name"]
+        regex: "/?(.*)"
+        target_label: container
+
+      - source_labels: ["__meta_docker_container_log_stream"]
+        target_label: stream
+
+      # README §10.1 queries {job="docker"}.
+      - target_label: job
+        replacement: docker
+
+    pipeline_stages:
+      # ---- 1. JSON shape: every FastAPI service and the gateway ----------
+      # FastAPI services emit:
+      #   {timestamp, level, service, logger, message, request_id, ...}
+      # Gateway emits:
+      #   {time, service, request_id, remote_addr, method, uri, status, ...}
+      - json:
+          expressions:
+            timestamp: timestamp
+            time: time
+            level: level
+            service: service
+            logger: logger
+            message: message
+            msg: msg
+            request_id: request_id
+            method: method
+            path: path
+            uri: uri
+            status: status
+            duration_ms: duration_ms
+            request_time: request_time
+            remote_addr: remote_addr
+            upstream: upstream
+
+      # ---- 2. Plain-text fallback (trading service) -----------------------
+      # backend/services/trading/app/main.py configures
+      #   "%(asctime)s %(levelname)s %(name)s %(message)s"
+      # so lines look like "2026-12-07 17:19:00,123 ERROR app.clients ...".
+      # The regex overrides the JSON-extracted names only when it matches.
+      - regex:
+          expression: >-
+            ^(?P<timestamp>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)\s+(?P<level>[A-Z]+)\s+(?P<logger>\S+)\s+(?P<message>.*)$
+
+      # ---- 3. Normalise the two JSON shapes ------------------------------
+      # Each template MUST re-render the existing value when it is present.
+      # A template like `{{ if not .level }}...{{ end }}` renders an EMPTY
+      # string for lines that already have the field (the `if` body is
+      # skipped), and the template stage then overwrites the good value with
+      # "". That silently wiped `timestamp` (so the timestamp stage below
+      # failed and Loki stored the file-ingest time) and `level` (so FastAPI
+      # and trading lines had no level label). Verified with Loki 3.3.2.
+      - template:
+          source: level
+          template: >-
+            {{ if .level }}{{ .level }}{{ else }}{{ if .status }}{{ if ge (int .status) 500 }}ERROR{{ else if ge (int .status) 400 }}WARN{{ else }}INFO{{ end }}{{ end }}{{ end }}
+
+      # Gateway lines have no `message`; build one from the access-log fields.
+      - template:
+          source: message
+          template: >-
+            {{ if .message }}{{ .message }}{{ else }}{{ if .msg }}{{ .msg }}{{ else if .uri }}{{ .method }} {{ .uri }} -> {{ .status }} ({{ .request_time }}s){{ end }}{{ end }}
+
+      # Gateway carries `time` (nginx $time_iso8601) instead of `timestamp`.
+      - template:
+          source: timestamp
+          template: >-
+            {{ if .timestamp }}{{ .timestamp }}{{ else }}{{ .time }}{{ end }}
+
+      # ---- 4. Labels + structured metadata -------------------------------
+      # Low-cardinality stream labels only: `level` is INFO/WARN/ERROR/...
+      - labels:
+          level:
+
+      # High-cardinality fields stay out of the label set. In Loki 3.x these
+      # are returned with the log line and filterable (line filters and
+      # `| request_id="..."`), without creating a stream per request.
+      - structured_metadata:
+          request_id:
+          logger:
+          method:
+          path:
+          uri:
+          status:
+          duration_ms:
+          request_time:
+          remote_addr:
+          upstream:
+
+      # ---- 5. Use the app timestamp, not the file-ingest timestamp --------
+      # RFC3339Nano covers market-data/strategy/notification (isoformat with
+      # microseconds) and the gateway ($time_iso8601). The second format is
+      # Python's default asctime used by trading.
+      - timestamp:
+          source: timestamp
+          format: RFC3339Nano
+          fallback_formats:
+            - "2006-01-02 15:04:05,000"
+            - "2006-01-02 15:04:05.000"
+          action_on_failure: fudge
+
+  # ---------------------------------------------------------------------------
+  # Alternative for hosts where the Docker socket must not be mounted: read the
+  # json-file logs directly. Uncomment to use instead of the docker_sd_configs
+  # job above (the `docker: {}` stage unwraps the {"log": "...", "stream": ...}
+  # wrapper Docker writes to those files).
+  # - job_name: docker-files
+  #   static_configs:
+  #     - targets: [localhost]
+  #       labels:
+  #         job: docker
+  #         __path__: /var/lib/docker/containers/*/*-json.log
+  #   pipeline_stages:
+  #     - docker: {}
+  #     # ... same pipeline as above ...

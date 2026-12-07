@@ -1,0 +1,30 @@
+[project]
+name = "atb-portfolio"
+version = "0.1.0"
+description = "Portfolio Service: balances, positions, trade ledger, realised/unrealised PnL"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert is how pytest works
+"alembic/**" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=70 --junitxml=test-results/junit.xml"
+
+[tool.coverage.run]
+branch = true
+
+[tool.coverage.report]
+omit = ["app/main.py"]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", "alembic"]
