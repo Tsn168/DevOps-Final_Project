@@ -1,6 +1,8 @@
 # Security (DevSecOps)
 
-Owner: **Taingchhay** (README §11, checklist C5). This page says which security checks exist, where their config lives, how to run them locally, and the exact pipeline steps to add once `pr-ci.yml` (Inike) and the `Jenkinsfile` (Reach) exist.
+Owner: **Taingchhay** (README §11, checklist C5). This page says which security checks exist, where their config lives, how to run them locally, and the Jenkins stages to add once the `Jenkinsfile` (Reach) exists.
+
+**GitHub Actions: active.** All PR-time checks run in [`.github/workflows/security.yml`](../../.github/workflows/security.yml), separate from Inike's `pr-ci.yml`, on every PR to `main`, on `main`, and weekly.
 
 ## Gate policy
 
@@ -52,47 +54,19 @@ docker run --rm -v "$PWD:/w" -w /w hadolint/hadolint:v2.12.0 hadolint --config .
 bash scripts/security/check-nonroot.sh
 ```
 
-## Steps to add to `.github/workflows/pr-ci.yml` (with Inike)
+## GitHub Actions: `.github/workflows/security.yml`
 
-These are drafts and **not active yet**. They go into the existing jobs once `pr-ci.yml` exists (C2).
+| Job | Tool (pinned) | Scope | Blocks on |
+|---|---|---|---|
+| Secret scan | Gitleaks v8.21.2 | Whole repo + full git history | Any secret |
+| Python SAST + dependencies | Bandit 1.9.4, pip-audit 2.10.1 | One job per folder in `backend/services/` with a `requirements.txt` (new services are picked up automatically) | Bandit high severity; any known CVE with a fix |
+| SAST | Semgrep 1.186.0 | `.semgrep.yml` + `p/python`, `p/typescript`, `p/react` on `backend/` + `frontend/src` | `ERROR` severity findings |
+| Frontend dependencies | npm audit | `frontend/package-lock.json` | High / critical |
+| Dockerfiles | hadolint v2.12.0, `check-nonroot.sh` | Every tracked `Dockerfile` | Error-level rules; missing non-root `USER` |
 
-```yaml
-# --- job: secrets (whole repo, runs on every PR) ---
-  secret-scan:
-    runs-on: ubuntu-latest
-    permissions: { contents: read }
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - name: Gitleaks
-        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2 detect --source /repo --config /repo/.gitleaks.toml --redact -v
+Results of the first local run (2026-12-07): Gitleaks, Bandit, Semgrep (115 files), hadolint, non-root and npm audit all pass. **pip-audit fails for `marketdata`**: its version ranges resolve to `starlette 0.52.1` with 5 known CVEs (fixes in 1.0.1 to 1.3.1). Fix: pin exact versions in `backend/services/marketdata/requirements.txt` (Inike).
 
-# --- added to the backend matrix job (working-directory: backend/services/${{ matrix.service }}) ---
-      - name: SAST (Bandit, high severity blocks)
-        run: bandit -c pyproject.toml -r app --severity-level high
-      - name: SAST (Semgrep)
-        run: |
-          pip install semgrep
-          semgrep scan --config $GITHUB_WORKSPACE/.semgrep.yml --config p/python --error --metrics=off .
-      - name: Dependency scan (pip-audit)
-        run: pip install pip-audit && pip-audit -r requirements.txt
-      - name: Dockerfile lint (hadolint)
-        run: docker run --rm -i -v "$GITHUB_WORKSPACE/.hadolint.yaml:/.config/hadolint.yaml" hadolint/hadolint:v2.12.0 < Dockerfile
-
-# --- added to the frontend job (working-directory: frontend) ---
-      - name: Dependency scan (npm audit)
-        run: npm audit --audit-level=high
-      - name: SAST (Semgrep JS/TS)
-        run: |
-          pip install semgrep
-          semgrep scan --config $GITHUB_WORKSPACE/.semgrep.yml --config p/typescript --config p/react --error --metrics=off src
-      - name: Dockerfile lint (hadolint)
-        run: docker run --rm -i -v "$GITHUB_WORKSPACE/.hadolint.yaml:/.config/hadolint.yaml" hadolint/hadolint:v2.12.0 < Dockerfile
-
-# --- once, for all Dockerfiles ---
-      - name: Non-root check
-        run: bash scripts/security/check-nonroot.sh
-```
+To make these checks **required** before merging, add them to branch protection on `main` (with Reach, D1).
 
 ## Stages to add to the `Jenkinsfile` (with Reach)
 
@@ -145,9 +119,9 @@ stage('DAST: OWASP ZAP baseline (staging)') {
 | Item (README C5) | Status |
 |---|---|
 | Config files (Gitleaks, Semgrep, Bandit, hadolint, Trivy ignore) | ✅ In repo. Semgrep rules tested against good and bad samples |
-| Non-root check script | ✅ Works (`frontend/Dockerfile` passes) |
+| Non-root check script | ✅ All 6 Dockerfiles pass (frontend, gateway, marketdata, strategy, notification, trading) |
 | Security headers / CSP on frontend Nginx | ✅ `frontend/security-headers.conf` |
 | STRIDE threat model | ✅ [`threat-model.md`](threat-model.md) |
-| GitHub Actions security steps active | ⏳ Waiting for `pr-ci.yml` (Inike, C2) |
+| GitHub Actions security checks | ✅ `.github/workflows/security.yml` · ⚠️ marketdata pip-audit fails until its versions are pinned · ⏳ required status checks (branch protection) |
 | Jenkins Trivy / Syft / ZAP stages active | ⏳ Waiting for Jenkins + `Jenkinsfile` (Reach, C3) and staging (C4) |
 | cosign (stretch) | ⏳ After Jenkins + Docker Hub |

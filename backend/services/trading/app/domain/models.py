@@ -49,8 +49,9 @@ class RiskRules(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    max_position_pct: Decimal = Field(default=Decimal("10"), gt=0, le=100)
-    stop_loss_pct: Decimal = Field(default=Decimal("5"), gt=0, lt=100)
+    # 4 decimal places = what trading-db stores (Numeric(10, 4))
+    max_position_pct: Decimal = Field(default=Decimal("10"), gt=0, le=100, decimal_places=4)
+    stop_loss_pct: Decimal = Field(default=Decimal("5"), gt=0, lt=100, decimal_places=4)
     max_open_orders: int = Field(default=5, ge=1, le=100)
 
 

@@ -2,9 +2,10 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.domain.models import OrderRequest, OrderResult, OrderStatus, RiskRules, RiskRulesUpdate
+from app.logging import get_request_id
 from app.service import TradingService
 
 router = APIRouter()
@@ -17,14 +18,17 @@ def get_service(request: Request) -> TradingService:
 Service = Annotated[TradingService, Depends(get_service)]
 
 
+@router.get("/health")
+def health(service: Service) -> dict[str, str]:
+    if not service.orders.ping():
+        raise HTTPException(status_code=503, detail="database unreachable")
+    return {"status": "ok"}
+
+
 @router.post("/orders", status_code=status.HTTP_201_CREATED)
-async def place_order(
-    order: OrderRequest,
-    service: Service,
-    x_request_id: Annotated[str | None, Header(max_length=128)] = None,
-) -> OrderResult:
+async def place_order(order: OrderRequest, request: Request, service: Service) -> OrderResult:
     """Risk or dependency failures are not HTTP errors: the order comes back REJECTED with a reason."""
-    return await service.place_order(order, request_id=x_request_id)
+    return await service.place_order(order, request_id=get_request_id(request))
 
 
 @router.get("/orders")

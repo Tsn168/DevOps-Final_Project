@@ -1,8 +1,9 @@
 """HTTP clients for Market Data and Portfolio, with timeout + retry.
 
-The response shapes parsed here are assumptions until the API contract session
-(see the bottom of docs/api/trading.openapi.yaml). All parsing lives in this
-file, so a contract change only touches this file.
+Market Data matches backend/services/marketdata. The Portfolio response shapes
+are assumptions until Rayu's service exists (see the bottom of
+docs/api/trading.openapi.yaml). All parsing lives in this file, so a contract
+change only touches this file.
 """
 
 import asyncio
@@ -73,17 +74,11 @@ def _decimal(value: Any) -> Decimal:
     return Decimal(str(value))
 
 
-def market_symbol(symbol: str) -> str:
-    """BTC/USDT -> BTCUSDT, so the symbol fits in a URL path."""
-    return symbol.replace("/", "")
-
-
 class MarketDataClient(ServiceClient):
     async def get_price(self, symbol: str, request_id: str | None = None) -> Decimal:
-        # Assumed: GET /prices/BTCUSDT -> {"symbol": "BTC/USDT", "price": "97250.5", "timestamp": ...}
-        data = await self._request(
-            "GET", f"/prices/{market_symbol(symbol)}", request_id=request_id, retry_on=RETRY_READ
-        )
+        # GET /prices/BTC/USDT -> {"symbol": "BTC/USDT", "price": "97250.5", "timestamp": ..., "cached": ...}
+        # Market Data declares the route as /prices/{symbol:path}, so the slash stays as is.
+        data = await self._request("GET", f"/prices/{symbol}", request_id=request_id, retry_on=RETRY_READ)
         try:
             return _decimal(data["price"])
         except (KeyError, TypeError, InvalidOperation) as exc:

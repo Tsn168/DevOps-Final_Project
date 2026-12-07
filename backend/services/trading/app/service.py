@@ -28,34 +28,37 @@ class TradingService:
         portfolio: PortfolioClient,
         broker: BrokerAdapter,
         publisher: EventPublisher,
-        orders: OrderStore | None = None,
-        rules: RiskRulesStore | None = None,
+        orders: OrderStore,
+        rules: RiskRulesStore,
     ):
         self.market = market
         self.portfolio = portfolio
         self.broker = broker
         self.publisher = publisher
-        self.orders = orders or OrderStore()
-        self.rules = rules or RiskRulesStore()
+        self.orders = orders
+        self.rules = rules
 
     async def place_order(self, order: OrderRequest, request_id: str | None = None) -> OrderResult:
         result = await self._decide(str(uuid.uuid4()), order, datetime.now(UTC), request_id)
-        self.orders.add(result)
+        result = self.orders.add(result)
         ORDERS_TOTAL.labels(side=result.side, status=result.status).inc()
         log.info(
-            "order %s %s %s %s -> %s %s",
-            result.id,
-            result.side,
-            result.quantity,
-            result.symbol,
+            "order %s",
             result.status,
-            result.reject_reason or "",
+            extra={
+                "request_id": request_id,
+                "order_id": result.id,
+                "symbol": result.symbol,
+                "side": result.side,
+                "quantity": str(result.quantity),
+                "reject_reason": result.reject_reason,
+            },
         )
         try:
             await self.publisher.publish(build_order_event(result, request_id))
         except Exception:
             # Notifications are best-effort: a broken publisher must never fail a trade.
-            log.exception("failed to publish event for order %s", result.id)
+            log.exception("failed to publish event for order %s", result.id, extra={"request_id": request_id})
         return result
 
     async def _decide(
