@@ -12,8 +12,9 @@ class Settings(BaseSettings):
     # Postgres in Docker (set TRADING_DATABASE_URL); SQLite keeps local runs zero-setup.
     database_url: str = "sqlite:///./trading.db"
 
-    # Direct service URLs, not the gateway (service-to-service calls).
-    market_data_url: str = "http://market-data:8000"
+    # Direct service URLs, not the gateway (service-to-service calls). Host names
+    # match the gateway's upstreams (infra/gateway/gateway.conf: http://<name>:8000).
+    market_data_url: str = "http://market:8000"
     portfolio_url: str = "http://portfolio:8000"
     http_timeout_s: float = 3.0
     http_retries: int = 3  # attempts per downstream call, including the first

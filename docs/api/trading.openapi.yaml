@@ -248,8 +248,9 @@ components:
             properties: { detail: { type: string } }
 
 # What Trading needs from other services (to confirm in the contract session).
-# backend/services/trading/app/clients.py currently assumes exactly these shapes:
-#   Market Data: GET /prices/BTCUSDT   -> { symbol, price, timestamp }   (symbol without "/" in the path)
+# backend/services/trading/app/clients.py uses exactly these shapes (Portfolio ones still assumed):
+#   Market Data: GET /prices/BTC/USDT  -> { symbol, price, timestamp, cached }   (matches backend/services/marketdata;
+#                                         route is /prices/{symbol:path}, 404 for untracked symbols)
 #   Portfolio:   GET /balance          -> { cash, ... }                  free USDT
 #                GET /positions        -> [ { symbol, quantity, ... } ]
 #                GET /performance      -> { equity, ... }

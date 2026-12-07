@@ -10,7 +10,7 @@ Owner: **Taingchhay**. Turns strategy signals into simulated orders, applying ri
 | API contract (draft) | ✅ [`docs/api/trading.openapi.yaml`](../../../docs/api/trading.openapi.yaml) (needs the team contract session) |
 | Event format | ✅ **Agreed** with Somnang: [`docs/events/order-events.md`](../../../docs/events/order-events.md) |
 | FastAPI app: `POST/GET /orders`, `/orders/{id}`, `GET/PUT /risk-rules`, `/health` (checks the DB), `/metrics` | ✅ |
-| HTTP calls to Portfolio + Market Data (timeout + retry, `X-Request-ID` forwarded) | ✅ Response shapes are **assumed** (`app/clients.py`) until Rayu and Inike confirm them |
+| HTTP calls to Portfolio + Market Data (timeout + retry, `X-Request-ID` forwarded) | ✅ Market Data matches Inike's service (`GET /prices/BTC/USDT`). Portfolio shapes are **assumed** (`app/clients.py`) until Rayu's service exists |
 | `trading-db`: SQLAlchemy tables `orders` + `risk_rules`, Alembic migration `0001` | ✅ SQLite locally, Postgres in Docker. Migration tested against the models |
 | RabbitMQ publisher (aio-pika, `atb.events`, persistent, `message_id` = `event_id`) | ✅ Tested with a fake broker. Not yet run against a real RabbitMQ (no Compose yet, Inike C1) |
 | JSON logs with `request_id`; request metrics + `atb_orders_total` | ✅ Same log format as Strategy/Notification |
@@ -53,7 +53,7 @@ In Docker the container runs `alembic upgrade head` before starting uvicorn.
 | Env var | Default | Meaning |
 |---|---|---|
 | `TRADING_DATABASE_URL` | `sqlite:///./trading.db` | e.g. `postgresql+psycopg://trading:***@trading-db:5432/trading` in Docker |
-| `TRADING_MARKET_DATA_URL` | `http://market-data:8000` | Market Data Service |
+| `TRADING_MARKET_DATA_URL` | `http://market:8000` | Market Data Service (host name as in the gateway config) |
 | `TRADING_PORTFOLIO_URL` | `http://portfolio:8000` | Portfolio Service |
 | `TRADING_HTTP_TIMEOUT_S` | `3.0` | Timeout per downstream call |
 | `TRADING_HTTP_RETRIES` | `3` | Attempts per call (reads: network errors + 5xx; `POST /trades`: only when the connection failed) |

@@ -29,7 +29,7 @@ def test_request_id_and_symbol_are_forwarded(client, upstream):
     client.post("/orders", json=BUY, headers={"X-Request-ID": "req-7"})
 
     assert {c.headers.get("x-request-id") for c in upstream.calls} == {"req-7"}
-    assert "/prices/BTCUSDT" in {c.url.path for c in upstream.calls}
+    assert "/prices/BTC/USDT" in {c.url.path for c in upstream.calls}
 
 
 def test_risk_rejection_is_stored_not_recorded(client, upstream, publisher):
@@ -55,14 +55,14 @@ def test_sell_uses_position_from_portfolio(client, upstream):
 
 
 def test_market_data_down_rejects_safely(client, upstream):
-    upstream.down = {"/prices/BTCUSDT"}
+    upstream.down = {"/prices/BTC/USDT"}
 
     order = client.post("/orders", json=BUY).json()
 
     assert order["status"] == "REJECTED"
     assert order["reject_reason"] == "DEPENDENCY_UNAVAILABLE"
     assert "market-data" in order["reject_detail"]
-    assert sum(c.url.path == "/prices/BTCUSDT" for c in upstream.calls) == 3  # retried
+    assert sum(c.url.path == "/prices/BTC/USDT" for c in upstream.calls) == 3  # retried
     assert upstream.trades == []
 
 
