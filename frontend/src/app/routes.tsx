@@ -1,6 +1,8 @@
 import type { ComponentType } from 'react';
 import { PlaceholderPage } from '@/components/PlaceholderPage';
+import { NotificationsPage } from '@/pages/notifications/NotificationsPage';
 import { OrdersPage } from '@/pages/orders/OrdersPage';
+import { StrategyPage } from '@/pages/strategy/StrategyPage';
 
 export interface AppRoute {
   path: string;
@@ -21,12 +23,8 @@ const notBuilt = (title: string, owner: string): ComponentType =>
 export const ROUTES: AppRoute[] = [
   { path: '/', label: 'Overview', element: notBuilt('Overview', 'Rayu') },
   { path: '/market', label: 'Market', element: notBuilt('Market', 'Inike') },
-  { path: '/strategy', label: 'Strategy', element: notBuilt('Strategy', 'Somnang') },
+  { path: '/strategy', label: 'Strategy', element: StrategyPage },
   { path: '/orders', label: 'Orders & Risk', element: OrdersPage },
   { path: '/portfolio', label: 'Portfolio', element: notBuilt('Portfolio', 'Rayu') },
-  {
-    path: '/notifications',
-    label: 'Notifications',
-    element: notBuilt('Notifications', 'Somnang'),
-  },
+  { path: '/notifications', label: 'Notifications', element: NotificationsPage },
 ];
