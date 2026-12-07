@@ -53,7 +53,7 @@ export function validateStrategy(input: StrategyInput): StrategyErrors {
  */
 export function toUpdate(
   input: StrategyInput,
-  params: Record<string, number>,
+  params: Record<string, number | string>,
 ): Partial<Omit<Strategy, 'id'>> {
   return {
     symbol: input.symbol.trim().toUpperCase(),
