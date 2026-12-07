@@ -17,3 +17,5 @@ backend/services/marketdata/marketdata.db*
 # Frontend build output
 dist/
 coverage/
+# Local Market Data SQLite database and journal files
+backend/services/marketdata/marketdata.db*
