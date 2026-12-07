@@ -247,9 +247,11 @@ components:
             type: object
             properties: { detail: { type: string } }
 
-# What Trading needs from other services (to confirm in the contract session):
-#   Market Data: GET /prices/{symbol}  -> { symbol, price, timestamp }
-#   Portfolio:   GET /balance          -> free USDT cash
-#                GET /positions        -> open positions (count + quantity of the order's symbol)
-#                GET /performance      -> equity
-#                POST /trades          <- { order_id, symbol, side, quantity, price, fee }
+# What Trading needs from other services (to confirm in the contract session).
+# backend/services/trading/app/clients.py currently assumes exactly these shapes:
+#   Market Data: GET /prices/BTCUSDT   -> { symbol, price, timestamp }   (symbol without "/" in the path)
+#   Portfolio:   GET /balance          -> { cash, ... }                  free USDT
+#                GET /positions        -> [ { symbol, quantity, ... } ]
+#                GET /performance      -> { equity, ... }
+#                POST /trades          <- { order_id, symbol, side, quantity, price, fee }   (decimal strings;
+#                                         order_id lets Portfolio ignore a duplicate)
