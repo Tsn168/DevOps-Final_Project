@@ -1,8 +1,10 @@
-alembic>=1.14,<2
-asyncpg>=0.30,<1
-ccxt>=4.4,<5
-fastapi>=0.115,<1
-prometheus-fastapi-instrumentator>=7,<8
-pydantic-settings>=2.7,<3
-sqlalchemy[asyncio]>=2.0,<3
-uvicorn[standard]>=0.34,<1
+# Exact pins (README §11.3). prometheus-fastapi-instrumentator 7.x caps starlette below 1.0,
+# which kept starlette on 0.52.1 with known CVEs; 8.1.0 lifts that cap.
+alembic==1.20.1
+asyncpg==0.32.0
+ccxt==4.5.93
+fastapi==0.165.0
+prometheus-fastapi-instrumentator==8.1.0
+pydantic-settings==2.16.3
+sqlalchemy[asyncio]==2.1.9
+uvicorn[standard]==0.54.0
