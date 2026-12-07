@@ -1,0 +1,77 @@
+# GitHub Release workflow (owner: Somnang, README C7).
+# On a version tag (vMAJOR.MINOR.PATCH) create a GitHub Release whose notes are
+# generated from the merged PRs / commits since the previous tag.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+# Least privilege (README §11.3): only what creating a release needs.
+permissions:
+  contents: write
+
+# One release per tag; a re-run of the same tag replaces nothing.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Pinned to actions/checkout v4.2.2 (README §11.3: pin actions by SHA).
+      # Full history is required so --generate-notes can diff against the previous tag.
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+
+      - name: Validate the tag is semver
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$TAG' is not vMAJOR.MINOR.PATCH (e.g. v1.2.3 or v1.2.3-rc.1). Delete the tag and push a valid one."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [[ "$TAG" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists — nothing to do (idempotent re-run)."
+            exit 0
+          fi
+          args=(--generate-notes --title "$TAG")
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" "${args[@]}"
+
+      - name: Summarise
+        if: always()
+        env:
+          TAG: ${{ steps.tag.outputs.tag || github.ref_name }}
+        run: |
+          {
+            echo "## Release $TAG"
+            echo
+            echo "- Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "- Releases: ${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG"
+          } >> "$GITHUB_STEP_SUMMARY"
