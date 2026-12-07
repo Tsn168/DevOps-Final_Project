@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # Prices and amounts are stored with 8 decimal places (crypto precision).
 MONEY_PLACES = Decimal("0.00000001")
@@ -52,6 +52,17 @@ class RiskRules(BaseModel):
     max_position_pct: Decimal = Field(default=Decimal("10"), gt=0, le=100)
     stop_loss_pct: Decimal = Field(default=Decimal("5"), gt=0, lt=100)
     max_open_orders: int = Field(default=5, ge=1, le=100)
+
+
+class RiskRulesUpdate(RiskRules):
+    """Body of PUT /risk-rules: every field is required, so a missing one isn't silently reset."""
+
+    @model_validator(mode="after")
+    def all_fields_given(self) -> "RiskRulesUpdate":
+        missing = set(RiskRules.model_fields) - self.model_fields_set
+        if missing:
+            raise ValueError(f"missing fields: {', '.join(sorted(missing))}")
+        return self
 
 
 @dataclass(frozen=True)
