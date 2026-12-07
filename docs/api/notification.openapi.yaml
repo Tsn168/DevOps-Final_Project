@@ -1,0 +1,275 @@
+openapi: 3.1.0
+info:
+  title: ATB Notification Service
+  description: Turns trading events into Telegram messages (paper trading).
+  version: 0.1.0
+paths:
+  /health:
+    get:
+      tags:
+      - ops
+      summary: Health
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthOut'
+  /notifications:
+    get:
+      tags:
+      - notifications
+      summary: Get Notifications
+      operationId: get_notifications_notifications_get
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NotificationOut'
+                title: Response Get Notifications Notifications Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /settings:
+    get:
+      tags:
+      - settings
+      summary: Get Settings
+      operationId: get_settings_settings_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsOut'
+    put:
+      tags:
+      - settings
+      summary: Put Settings
+      operationId: put_settings_settings_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsUpdate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /notifications/test:
+    post:
+      tags:
+      - notifications
+      summary: Post Test
+      operationId: post_test_notifications_test_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationOut'
+        '422':
+          description: Telegram chat ID not configured
+        '502':
+          description: Telegram delivery failed
+  /notifications/pipeline:
+    post:
+      tags:
+      - notifications
+      summary: Post Pipeline
+      operationId: post_pipeline_notifications_pipeline_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PipelineResult'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationOut'
+        '422':
+          description: Telegram chat ID not configured
+        '502':
+          description: Telegram delivery failed
+components:
+  schemas:
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    HealthOut:
+      properties:
+        status:
+          type: string
+          title: Status
+          default: ok
+        service:
+          type: string
+          title: Service
+          default: notification
+      type: object
+      title: HealthOut
+    NotificationOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        event:
+          type: string
+          title: Event
+        message:
+          type: string
+          title: Message
+        status:
+          type: string
+          enum:
+          - SENT
+          - FAILED
+          title: Status
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - event
+      - message
+      - status
+      - created_at
+      title: NotificationOut
+    PipelineResult:
+      properties:
+        job:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Job
+        build:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Build
+        status:
+          type: string
+          maxLength: 32
+          minLength: 1
+          title: Status
+        url:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Url
+      additionalProperties: false
+      type: object
+      required:
+      - job
+      - build
+      - status
+      title: PipelineResult
+      description: Body of POST /notifications/pipeline (called by Jenkins).
+    SettingsOut:
+      properties:
+        events:
+          items:
+            type: string
+          type: array
+          title: Events
+        telegram_chat_id:
+          type: string
+          title: Telegram Chat Id
+        muted:
+          type: boolean
+          title: Muted
+      type: object
+      required:
+      - events
+      - telegram_chat_id
+      - muted
+      title: SettingsOut
+    SettingsUpdate:
+      properties:
+        events:
+          items:
+            type: string
+          type: array
+          title: Events
+        telegram_chat_id:
+          type: string
+          title: Telegram Chat Id
+        muted:
+          type: boolean
+          title: Muted
+          default: false
+      additionalProperties: false
+      type: object
+      required:
+      - telegram_chat_id
+      title: SettingsUpdate
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError

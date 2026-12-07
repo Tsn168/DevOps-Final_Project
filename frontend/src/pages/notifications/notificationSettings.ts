@@ -10,6 +10,8 @@ export const NOTIFIABLE_EVENTS = [
 const EVENT_LABELS: Record<string, string> = {
   ...Object.fromEntries(NOTIFIABLE_EVENTS.map((e) => [e.value, e.label] as const)),
   pipeline: 'Pipeline result',
+  test: 'Test message',
+  'daily.summary': 'Daily summary',
 };
 
 export function eventLabel(event: string): string {
