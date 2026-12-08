@@ -82,7 +82,7 @@ services:
     restart: unless-stopped
 
   rabbitmq:
-    image: rabbitmq:3.13-management
+    image: rabbitmq:4.4-management
     command: ["sh", "-c", "rabbitmq-plugins enable --offline rabbitmq_prometheus && rabbitmq-server"]
     ports:
       - "127.0.0.1:15672:15672"
