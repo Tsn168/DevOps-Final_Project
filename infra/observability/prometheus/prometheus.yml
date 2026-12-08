@@ -112,11 +112,9 @@ scrape_configs:
   #         service: jenkins
 
   # ---- RabbitMQ (business metric: queue depth, README §10.2) ----
-  # Uncomment when the rabbitmq:3-management image (or
-  # rabbitmq:3-management-prometheus) is on the network. The
-  # rabbitmq_prometheus plugin serves :15692/metrics.
-  # - job_name: rabbitmq
-  #   static_configs:
-  #     - targets: ["rabbitmq:15692"]
-  #       labels:
-  #         service: rabbitmq
+  # The root Compose stack enables rabbitmq_prometheus on :15692.
+  - job_name: rabbitmq
+    static_configs:
+      - targets: ["rabbitmq:15692"]
+        labels:
+          service: rabbitmq

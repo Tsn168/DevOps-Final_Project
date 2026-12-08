@@ -14,6 +14,8 @@ import {
 } from '@/components';
 
 const INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'];
+const FAST_SMA_PERIOD = 9;
+const SLOW_SMA_PERIOD = 21;
 
 export function MarketPage() {
   const [selectedSymbol, setSelectedSymbol] = useState('');
@@ -74,12 +76,20 @@ export function MarketPage() {
             <ChartWrapper
               title={`${symbol} · ${interval} candles`}
               actions={
-                <SelectField
-                  label="Interval"
-                  value={interval}
-                  options={INTERVALS.map((value) => ({ value, label: value }))}
-                  onChange={(event) => setInterval(event.target.value)}
-                />
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="inline-block h-0.5 w-4 bg-sky-600" />
+                    <span>SMA {FAST_SMA_PERIOD}</span>
+                    <span className="ml-1 inline-block h-0.5 w-4 bg-amber-500" />
+                    <span>SMA {SLOW_SMA_PERIOD}</span>
+                  </div>
+                  <SelectField
+                    label="Interval"
+                    value={interval}
+                    options={INTERVALS.map((value) => ({ value, label: value }))}
+                    onChange={(event) => setInterval(event.target.value)}
+                  />
+                </div>
               }
             >
               <QueryState
@@ -100,6 +110,8 @@ export function MarketPage() {
 function CandlestickChart({ candles, symbol }: { candles: Candle[]; symbol: string }) {
   if (candles.length === 0) return <EmptyState message="No candle data is available yet." />;
 
+  const fastSma = calculateSma(candles, FAST_SMA_PERIOD);
+  const slowSma = calculateSma(candles, SLOW_SMA_PERIOD);
   const low = Math.min(...candles.map((candle) => Number(candle.low)));
   const high = Math.max(...candles.map((candle) => Number(candle.high)));
   const spread = high - low || 1;
@@ -112,7 +124,7 @@ function CandlestickChart({ candles, symbol }: { candles: Candle[]; symbol: stri
   return (
     <svg
       role="img"
-      aria-label={`${symbol} candlestick chart`}
+      aria-label={`${symbol} candlestick chart with SMA ${FAST_SMA_PERIOD} and SMA ${SLOW_SMA_PERIOD}`}
       className="h-full w-full"
       viewBox="0 0 800 240"
       preserveAspectRatio="none"
@@ -150,6 +162,44 @@ function CandlestickChart({ candles, symbol }: { candles: Candle[]; symbol: stri
           </g>
         );
       })}
+      <polyline
+        data-testid="sma-fast-line"
+        aria-label={`SMA ${FAST_SMA_PERIOD}`}
+        fill="none"
+        stroke="#0284c7"
+        strokeWidth="2"
+        points={smaPoints(fastSma, xStep, y)}
+      />
+      <polyline
+        data-testid="sma-slow-line"
+        aria-label={`SMA ${SLOW_SMA_PERIOD}`}
+        fill="none"
+        stroke="#f59e0b"
+        strokeWidth="2"
+        points={smaPoints(slowSma, xStep, y)}
+      />
     </svg>
   );
+}
+
+function calculateSma(candles: Candle[], period: number): (number | undefined)[] {
+  let sum = 0;
+  return candles.map((candle, index) => {
+    sum += Number(candle.close);
+    if (index >= period) sum -= Number(candles[index - period].close);
+    return index >= period - 1 ? sum / period : undefined;
+  });
+}
+
+function smaPoints(
+  values: (number | undefined)[],
+  xStep: number,
+  y: (value: string) => number,
+): string {
+  return values
+    .map((value, index) =>
+      value === undefined ? undefined : `${20 + index * xStep + xStep / 2},${y(String(value))}`,
+    )
+    .filter((point): point is string => point !== undefined)
+    .join(' ');
 }
