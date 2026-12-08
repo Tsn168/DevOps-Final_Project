@@ -559,16 +559,21 @@ Jenkins' Prometheus plugin exposes build metrics → Grafana **CI/CD dashboard**
 
 **Rollback:** automatic in Jenkins on a failed smoke test, or manually: `IMAGE_TAG=<previous-sha> docker compose up -d`.
 
-Local quick start (once code exists):
+Local quick start (Docker Engine with the Compose v2 plugin required):
 
 ```bash
 cp .env.example .env
 docker compose up --build
-# Gateway:    http://localhost:8080/api/...
+# Dashboard:  http://localhost:8080
 # Swagger:    http://localhost:8080/api/<service>/docs
 # Grafana:    http://localhost:3000
 # Prometheus: http://localhost:9090
 ```
+
+The Compose stack also exposes RabbitMQ management at `http://localhost:15672`.
+The checked-in `.env.example` credentials are for local development only;
+change them in `.env` before sharing the stack or exposing any ports. Stop the
+stack with `docker compose down`; named database volumes are retained.
 
 ---
 
@@ -682,11 +687,11 @@ Every backend service also has to meet the **backend Definition of Done** in [§
 
 #### A0. Backend foundation — **Inike**
 
-- [ ] `backend/service-template/`: FastAPI skeleton with `/health`, `/metrics`, JSON logging with `request_id`, settings from env vars
-- [ ] Shared `pytest` setup (fixtures, test database, mocked HTTP client) so everyone can test from day one
-- [ ] SQLAlchemy + Alembic migration setup example
-- [ ] Shared HTTP client helper with timeout + retry (`httpx` + `tenacity`) and `X-Request-ID` forwarding
-- [ ] Short "how to start a new service" guide in `backend/service-template/README.md`
+- [x] `backend/service-template/`: FastAPI skeleton with `/health`, `/metrics`, JSON logging with `request_id`, settings from env vars
+- [x] Shared `pytest` setup (fixtures, test database, mocked HTTP client) so everyone can test from day one
+- [x] SQLAlchemy + Alembic migration setup example
+- [x] Shared HTTP client helper with timeout + retry (`httpx` + `tenacity`) and `X-Request-ID` forwarding
+- [x] Short "how to start a new service" guide in `backend/service-template/README.md`
 
 #### A1. Market Data Service — **Inike**
 
@@ -697,7 +702,7 @@ Every backend service also has to meet the **backend Definition of Done** in [§
 - [x] Unit tests (candle parsing, cache) with exchange mocked; API tests
 - [x] Metrics: `atb_exchange_fetch_errors_total`, fetch duration
 - [x] Non-root Dockerfile
-- [ ] Add Market Data service to Docker Compose
+- [x] Add Market Data service to Docker Compose
 
 #### A2. Strategy Service — **Somnang**
 
@@ -768,7 +773,7 @@ Every page also has to meet the **frontend Definition of Done** in [§18](#18-co
 
 - [x] Live price ticker for tracked symbols
 - [x] Candlestick chart with symbol + interval selector
-- [ ] SMA fast/slow lines on the candlestick chart
+- [x] SMA fast/slow lines on the candlestick chart
 - [x] Cached-price indicator when the exchange is unavailable
 - [x] Component tests (Vitest)
 
@@ -809,19 +814,24 @@ Every page also has to meet the **frontend Definition of Done** in [§18](#18-co
 
 #### C1. Local environment — **Inike**
 
-- [ ] Root `docker-compose.yml`: frontend, gateway, 5 services, 5 Postgres DBs, RabbitMQ, observability
-- [ ] Healthchecks + `depends_on: condition: service_healthy`; named volumes; networks
-- [ ] `.env.example` with every variable documented
+- [x] Root `docker-compose.yml`: frontend, gateway, 5 services, 5 Postgres DBs, RabbitMQ, observability
+- [x] Healthchecks + `depends_on: condition: service_healthy`; named volumes; networks
+- [x] `.env.example` with every variable documented
 - [ ] One-command start works on a fresh clone (tested by another teammate)
 
 #### C2. GitHub Actions PR CI — **Inike**
 
-- [ ] `pr-ci.yml` with path filters: backend matrix (one job per changed service) + frontend job
-- [ ] Backend job: Ruff → pytest + coverage ≥ 70 % → Docker build check
-- [ ] Frontend job: ESLint → `tsc` type check → Vitest + coverage → `vite build` → Docker build check
-- [ ] pip + npm + Docker layer caching
-- [ ] `.pre-commit-config.yaml` (Ruff, ESLint, Gitleaks); `dependabot.yml` (pip, npm, Docker, Actions)
+- [x] `pr-ci.yml` with path filters: backend matrix (one job per changed service) + frontend job
+- [x] Backend job: Ruff → pytest + coverage ≥ 70 % → Docker build check
+- [x] Frontend job: ESLint → `tsc` type check → Vitest + coverage → `vite build` → Docker build check
+- [x] pip + npm + Docker layer caching
+- [x] `.pre-commit-config.yaml` (Ruff, ESLint, Gitleaks); `dependabot.yml` (pip, npm, Docker, Actions)
 - [ ] Branch protection: required checks + 1 review (with Reach)
+
+> **Remaining follow-up:** verify `docker compose up --build` on a fresh clone
+with another teammate, then have a repository admin enable branch protection
+and require the PR CI checks plus one approval. Those require a running Docker
+Compose installation and GitHub repository settings, respectively.
 
 #### C3. Jenkins CD pipeline — **Reach**
 

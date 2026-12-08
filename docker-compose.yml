@@ -1,0 +1,391 @@
+name: atb
+
+services:
+  marketdata-db:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_DB: marketdata
+      POSTGRES_USER: ${MARKETDATA_DB_USER:-marketdata}
+      POSTGRES_PASSWORD: ${MARKETDATA_DB_PASSWORD:-marketdata}
+    volumes:
+      - marketdata-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+    restart: unless-stopped
+
+  strategy-db:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_DB: strategy
+      POSTGRES_USER: ${STRATEGY_DB_USER:-strategy}
+      POSTGRES_PASSWORD: ${STRATEGY_DB_PASSWORD:-strategy}
+    volumes:
+      - strategy-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+    restart: unless-stopped
+
+  trading-db:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_DB: trading
+      POSTGRES_USER: ${TRADING_DB_USER:-trading}
+      POSTGRES_PASSWORD: ${TRADING_DB_PASSWORD:-trading}
+    volumes:
+      - trading-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+    restart: unless-stopped
+
+  portfolio-db:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_DB: portfolio
+      POSTGRES_USER: ${PORTFOLIO_DB_USER:-portfolio}
+      POSTGRES_PASSWORD: ${PORTFOLIO_DB_PASSWORD:-portfolio}
+    volumes:
+      - portfolio-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+    restart: unless-stopped
+
+  notification-db:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_DB: notification
+      POSTGRES_USER: ${NOTIFICATION_DB_USER:-notification}
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification}
+    volumes:
+      - notification-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    command: ["sh", "-c", "rabbitmq-plugins enable --offline rabbitmq_prometheus && rabbitmq-server"]
+    ports:
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [backend]
+    restart: unless-stopped
+
+  market-data:
+    build:
+      context: ./backend/services/marketdata
+    environment:
+      MARKETDATA_DATABASE_URL: ${MARKETDATA_DATABASE_URL:-postgresql+asyncpg://marketdata:marketdata@marketdata-db:5432/marketdata}
+      MARKETDATA_BINANCE_API_URL: ${MARKETDATA_BINANCE_API_URL:-https://data-api.binance.vision/api/v3}
+      MARKETDATA_SYMBOLS: ${MARKETDATA_SYMBOLS:-BTC/USDT,ETH/USDT}
+      MARKETDATA_POLL_INTERVAL_SECONDS: ${MARKETDATA_POLL_INTERVAL_SECONDS:-10}
+      MARKETDATA_REQUEST_TIMEOUT_SECONDS: ${MARKETDATA_REQUEST_TIMEOUT_SECONDS:-5}
+      MARKETDATA_RETRIES: ${MARKETDATA_RETRIES:-3}
+      MARKETDATA_RETRY_BACKOFF_SECONDS: ${MARKETDATA_RETRY_BACKOFF_SECONDS:-0.25}
+      MARKETDATA_POLL_TIMEFRAME: ${MARKETDATA_POLL_TIMEFRAME:-1m}
+    depends_on:
+      marketdata-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      backend:
+        aliases: [market]
+    restart: unless-stopped
+
+  strategy:
+    build:
+      context: ./backend/services/strategy
+    environment:
+      STRATEGY_SERVICE_NAME: ${STRATEGY_SERVICE_NAME:-strategy}
+      STRATEGY_DATABASE_URL: ${STRATEGY_DATABASE_URL:-postgresql+psycopg://strategy:strategy@strategy-db:5432/strategy}
+      STRATEGY_MARKET_DATA_URL: ${STRATEGY_MARKET_DATA_URL:-http://market-data:8000}
+      STRATEGY_TRADING_URL: ${STRATEGY_TRADING_URL:-http://trading:8000}
+      STRATEGY_HTTP_TIMEOUT_SECONDS: ${STRATEGY_HTTP_TIMEOUT_SECONDS:-5}
+      STRATEGY_HTTP_RETRIES: ${STRATEGY_HTTP_RETRIES:-2}
+      STRATEGY_EVALUATION_INTERVAL_SECONDS: ${STRATEGY_EVALUATION_INTERVAL_SECONDS:-30}
+      STRATEGY_CANDLE_INTERVAL: ${STRATEGY_CANDLE_INTERVAL:-1m}
+      STRATEGY_REQUEST_TIMEOUT_SECONDS: ${STRATEGY_REQUEST_TIMEOUT_SECONDS:-5}
+      STRATEGY_RABBITMQ_URL: ${STRATEGY_RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
+      STRATEGY_EVENTS_EXCHANGE: ${STRATEGY_EVENTS_EXCHANGE:-atb.events}
+      STRATEGY_START_SCHEDULER: ${STRATEGY_START_SCHEDULER:-true}
+      STRATEGY_LOG_LEVEL: ${STRATEGY_LOG_LEVEL:-INFO}
+    depends_on:
+      strategy-db:
+        condition: service_healthy
+      market-data:
+        condition: service_healthy
+      trading:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [backend]
+    restart: unless-stopped
+
+  trading:
+    build:
+      context: ./backend/services/trading
+    environment:
+      TRADING_SERVICE_NAME: ${TRADING_SERVICE_NAME:-trading}
+      TRADING_DATABASE_URL: ${TRADING_DATABASE_URL:-postgresql+psycopg://trading:trading@trading-db:5432/trading}
+      TRADING_MARKET_DATA_URL: ${TRADING_MARKET_DATA_URL:-http://market-data:8000}
+      TRADING_PORTFOLIO_URL: ${TRADING_PORTFOLIO_URL:-http://portfolio:8000}
+      TRADING_HTTP_TIMEOUT_S: ${TRADING_HTTP_TIMEOUT_S:-3}
+      TRADING_HTTP_RETRIES: ${TRADING_HTTP_RETRIES:-3}
+      TRADING_FEE_PCT: ${TRADING_FEE_PCT:-0.1}
+      TRADING_SLIPPAGE_PCT: ${TRADING_SLIPPAGE_PCT:-0.05}
+      TRADING_RABBITMQ_URL: ${TRADING_RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
+      TRADING_EVENTS_EXCHANGE: ${TRADING_EVENTS_EXCHANGE:-atb.events}
+      TRADING_LOG_LEVEL: ${TRADING_LOG_LEVEL:-INFO}
+    depends_on:
+      trading-db:
+        condition: service_healthy
+      market-data:
+        condition: service_healthy
+      portfolio:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [backend]
+    restart: unless-stopped
+
+  portfolio:
+    build:
+      context: ./backend/services/portfolio
+    environment:
+      PORTFOLIO_SERVICE_NAME: ${PORTFOLIO_SERVICE_NAME:-portfolio}
+      PORTFOLIO_DATABASE_URL: ${PORTFOLIO_DATABASE_URL:-postgresql+psycopg2://portfolio:portfolio@portfolio-db:5432/portfolio}
+      PORTFOLIO_MARKET_DATA_URL: ${PORTFOLIO_MARKET_DATA_URL:-http://market-data:8000}
+      PORTFOLIO_HTTP_TIMEOUT_S: ${PORTFOLIO_HTTP_TIMEOUT_S:-5}
+      PORTFOLIO_HTTP_RETRIES: ${PORTFOLIO_HTTP_RETRIES:-2}
+      PORTFOLIO_STARTING_BALANCE: ${PORTFOLIO_STARTING_BALANCE:-10000}
+      PORTFOLIO_MARKET_DATA_STRICT: ${PORTFOLIO_MARKET_DATA_STRICT:-false}
+      PORTFOLIO_LOG_LEVEL: ${PORTFOLIO_LOG_LEVEL:-INFO}
+    depends_on:
+      portfolio-db:
+        condition: service_healthy
+      market-data:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [backend]
+    restart: unless-stopped
+
+  notification:
+    build:
+      context: ./backend/services/notification
+    environment:
+      NOTIFICATION_SERVICE_NAME: ${NOTIFICATION_SERVICE_NAME:-notification}
+      NOTIFICATION_DATABASE_URL: ${NOTIFICATION_DATABASE_URL:-postgresql+psycopg2://notification:notification@notification-db:5432/notification}
+      NOTIFICATION_PORTFOLIO_URL: ${NOTIFICATION_PORTFOLIO_URL:-http://portfolio:8000}
+      NOTIFICATION_HTTP_TIMEOUT_SECONDS: ${NOTIFICATION_HTTP_TIMEOUT_SECONDS:-5}
+      NOTIFICATION_HTTP_RETRIES: ${NOTIFICATION_HTTP_RETRIES:-2}
+      NOTIFICATION_RABBITMQ_URL: ${NOTIFICATION_RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
+      NOTIFICATION_TELEGRAM_BOT_TOKEN: ${NOTIFICATION_TELEGRAM_BOT_TOKEN:-}
+      NOTIFICATION_TELEGRAM_API_BASE: ${NOTIFICATION_TELEGRAM_API_BASE:-https://api.telegram.org}
+      NOTIFICATION_EVENTS_EXCHANGE: ${NOTIFICATION_EVENTS_EXCHANGE:-atb.events}
+      NOTIFICATION_EVENTS_QUEUE: ${NOTIFICATION_EVENTS_QUEUE:-notification.events}
+      NOTIFICATION_START_CONSUMER: ${NOTIFICATION_START_CONSUMER:-true}
+      NOTIFICATION_DAILY_SUMMARY_ENABLED: ${NOTIFICATION_DAILY_SUMMARY_ENABLED:-true}
+      NOTIFICATION_DAILY_SUMMARY_HOUR_UTC: ${NOTIFICATION_DAILY_SUMMARY_HOUR_UTC:-0}
+      NOTIFICATION_LOG_LEVEL: ${NOTIFICATION_LOG_LEVEL:-INFO}
+    depends_on:
+      notification-db:
+        condition: service_healthy
+      portfolio:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks: [backend]
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ./infra/gateway
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    depends_on:
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ./infra/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.3.2
+    command: -config.file=/etc/loki/config.yml
+    volumes:
+      - ./infra/observability/loki/loki-config.yml:/etc/loki/config.yml:ro
+      - loki-data:/loki
+    healthcheck:
+      test: ["CMD", "/usr/bin/loki", "-version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [backend]
+    restart: unless-stopped
+
+  promtail:
+    image: grafana/promtail:3.3.2
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - ./infra/observability/promtail/promtail-config.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - promtail-positions:/tmp
+    depends_on:
+      loki:
+        condition: service_healthy
+    networks: [backend]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana-oss:11.3.0
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/service-overview.json
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
+    networks: [backend]
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host/root
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro,rslave
+    networks: [backend]
+    restart: unless-stopped
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    networks: [backend]
+    restart: unless-stopped
+
+volumes:
+  marketdata-db-data:
+  strategy-db-data:
+  trading-db-data:
+  portfolio-db-data:
+  notification-db-data:
+  prometheus-data:
+  loki-data:
+  promtail-positions:
+  grafana-data:
+
+networks:
+  backend: {}
