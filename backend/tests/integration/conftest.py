@@ -81,6 +81,7 @@ def run_process(
     finally:
         process.terminate()
         try:
+            
             process.wait(timeout=10)
         except subprocess.TimeoutExpired:  # pragma: no cover - defensive
             process.kill()
