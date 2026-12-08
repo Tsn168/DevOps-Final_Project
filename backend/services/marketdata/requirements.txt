@@ -2,9 +2,9 @@
 # which kept starlette on 0.52.1 with known CVEs; 8.1.0 lifts that cap.
 alembic==1.20.1
 asyncpg==0.32.0
-ccxt==4.5.93
-fastapi==0.165.0
+ccxt==4.5.96
+fastapi==0.165.1
 prometheus-fastapi-instrumentator==8.1.0
-pydantic-settings==2.16.3
-sqlalchemy[asyncio]==2.1.9
-uvicorn[standard]==0.54.0
+pydantic-settings==2.16.4
+sqlalchemy[asyncio]==2.1.10
+uvicorn[standard]==0.55.0
