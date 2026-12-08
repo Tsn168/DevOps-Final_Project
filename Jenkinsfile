@@ -207,6 +207,23 @@ pipeline {
             //    "status": currentBuild.currentResult, "url": env.BUILD_URL}
             // (PipelineResult in backend/services/notification/app/schemas.py).
             // Keep it non-fatal: a Telegram outage must not fail the build.
+            script {
+                  def notifyUrl = env.NOTIFICATION_URL ?: 'http://notification:8000'
+                  def body = groovy.json.JsonOutput.toJson([
+                      job   : env.JOB_NAME,
+                      build : env.BUILD_NUMBER,
+                      status: (currentBuild.currentResult ?: 'SUCCESS').toLowerCase(),
+                      url   : env.BUILD_URL,
+                  ])
+                  writeFile file: 'notification-payload.json', text: body
+                  sh """
+                      curl -sS --max-time 5 -X POST \
+                        -H 'Content-Type: application/json' \
+                        --data-binary @notification-payload.json \
+                        '${notifyUrl}/notifications/pipeline' \
+                        || echo 'notification not delivered (ignored)'
+                  """
+              }
         }
         cleanup {
             cleanWs()

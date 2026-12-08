@@ -20,6 +20,9 @@ jenkins:
           # Image names: ${DOCKERHUB_USER}/atb-<service> (README §8.4)
           - key: DOCKERHUB_USER
             value: "${DOCKERHUB_USER}"
+          # Notification Service used by the C7 post-step (Somnang)
+          - key: NOTIFICATION_URL
+            value: "${NOTIFICATION_URL}"
 
 unclassified:
   location:
