@@ -1013,8 +1013,8 @@ Every requirement from *DevOps_Project 2026.pdf* mapped to how we meet it and wh
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Source code (GitHub)     | [github.com/Tsn168/DevOps-Final_Project](https://github.com/Tsn168/DevOps-Final_Project) |
 | Docker Hub images        | [hub.docker.com/u/kaizen006](https://hub.docker.com/u/kaizen006) (`atb-market-data`, `atb-strategy`, `atb-trading`, `atb-portfolio`, `atb-notification`, `atb-gateway`, `atb-frontend`) |
-| Web dashboard (frontend) | http://13.140.254.65 |
-| Deployed API (gateway)   | http://13.140.254.65/api/&lt;service&gt;/… |
+| Web dashboard (frontend) | https://trading.rayucode.com (also http://13.140.254.65) |
+| Deployed API (gateway)   | https://trading.rayucode.com/api/&lt;service&gt;/… |
 | Swagger docs             | http://13.140.254.65/api/&lt;service&gt;/docs (e.g. `/api/market/docs`) |
 | Grafana dashboard        | http://13.140.254.65:3000 |
 | GitHub Actions runs      | [github.com/Tsn168/DevOps-Final_Project/actions](https://github.com/Tsn168/DevOps-Final_Project/actions) |
