@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 // In dev, /api/* is proxied to the API gateway (docker compose), so the app
 // always talks to the backend the same way it does in production.
 const gatewayUrl = process.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
+const marketDataUrl = process.env.VITE_MARKETDATA_URL ?? 'http://localhost:8000';
 
 export default defineConfig({
   plugins: [react()],
@@ -13,7 +14,14 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: { '/api': { target: gatewayUrl, changeOrigin: true } },
+    proxy: {
+      '/api/market': {
+        target: marketDataUrl,
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/market/, ''),
+      },
+      '/api': { target: gatewayUrl, changeOrigin: true },
+    },
   },
   test: {
     globals: true,

@@ -58,6 +58,17 @@ def configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
 
 
+def create_binance_exchange(config: Settings) -> Any:
+    exchange = ccxt.binance(
+        {
+            "enableRateLimit": True,
+            "timeout": int(config.request_timeout_seconds * 1000),
+        }
+    )
+    exchange.urls["api"]["public"] = config.binance_api_url.rstrip("/")
+    return exchange
+
+
 def create_app(
     settings: Settings | None = None,
     exchange: Any | None = None,
@@ -75,12 +86,7 @@ def create_app(
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
 
-        active_exchange = exchange or ccxt.binance(
-            {
-                "enableRateLimit": True,
-                "timeout": int(config.request_timeout_seconds * 1000),
-            }
-        )
+        active_exchange = exchange or create_binance_exchange(config)
         app.state.exchange = active_exchange
         app.state.failed_price_symbols = failed_price_symbols
         app.state.session_factory = session_factory
