@@ -1,0 +1,5 @@
+# Extra packages the integration suite needs on top of the service requirements.
+# aiosqlite lets Market Data run on SQLite in tests (it uses async SQLModel/engine).
+aiosqlite>=0.20,<1
+httpx>=0.28,<1
+pytest>=8.3,<9
