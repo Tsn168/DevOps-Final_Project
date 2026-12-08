@@ -1,5 +1,6 @@
 # Dependabot: keeps dependencies current (README §8, OWASP A03 supply chain).
-# Kept quiet on purpose: one grouped PR per ecosystem per week, and no
+# PAUSED: open-pull-requests-limit is 0 everywhere, so no version-update PRs
+# are opened. Set it back to 1 to resume. When on: one grouped PR per ecosystem per week, and no
 # major-version jumps (those need a planned upgrade, not a bot PR).
 # Security updates still arrive separately whenever a CVE is published.
 version: 2
@@ -14,7 +15,7 @@ updates:
       - /backend/service-template
     schedule:
       interval: weekly
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 0
     groups:
       python:
         patterns: ["*"]
@@ -27,7 +28,7 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 0
     groups:
       frontend:
         patterns: ["*"]
@@ -51,7 +52,7 @@ updates:
       - /infra/jenkins
     schedule:
       interval: weekly
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 0
     groups:
       docker:
         patterns: ["*"]
@@ -64,7 +65,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 0
     groups:
       compose:
         patterns: ["*"]
@@ -77,7 +78,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 0
     groups:
       actions:
         patterns: ["*"]
