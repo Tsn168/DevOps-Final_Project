@@ -1,0 +1,12 @@
+# Applies to the integration suite only (each service keeps its own pyproject).
+line-length = 110
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
+
+[lint.per-file-ignores]
+"*.py" = ["S101"]  # assert is how pytest works
+# The harness launches each service with this interpreter and a fixed argument
+# list; there is no user-supplied input in the command.
+"conftest.py" = ["S101", "S603"]

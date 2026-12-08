@@ -1,0 +1,461 @@
+{
+  "info": {
+    "_postman_id": "a7f1b6c2-1f2e-4a3b-9d41-atb000000001",
+    "name": "Autonomous Trading Bot",
+    "description": "Requests for every service (README §12.3).\n\nRun the stack first:\n  ./scripts/run-backend.sh\n\nBy default each folder talks to its service directly on the ports that script uses (8001-8005). To go through the API gateway instead, set the same variable to `{{gatewayUrl}}/market` etc., e.g. gatewayUrl=http://localhost:8080/api with paths /market/symbols.\n\nOrder of play: Strategy → 'Run now' saves {{signalId}}; Trading → 'Place order' uses it and saves {{orderId}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "marketUrl", "value": "http://localhost:8001" },
+    { "key": "strategyUrl", "value": "http://localhost:8002" },
+    { "key": "tradingUrl", "value": "http://localhost:8003" },
+    { "key": "portfolioUrl", "value": "http://localhost:8004" },
+    { "key": "notificationUrl", "value": "http://localhost:8005" },
+    { "key": "gatewayUrl", "value": "http://localhost:8080/api" },
+    { "key": "signalId", "value": "" },
+    { "key": "orderId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Market Data (Inike)",
+      "item": [
+        {
+          "name": "List symbols",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{marketUrl}}/symbols", "host": ["{{marketUrl}}"], "path": ["symbols"] },
+            "description": "Tracked trading pairs."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 + non-empty list', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()).to.be.an('array').that.is.not.empty; });"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Latest price",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{marketUrl}}/prices/BTC/USDT",
+              "host": ["{{marketUrl}}"],
+              "path": ["prices", "BTC", "USDT"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 + decimal price', () => { pm.response.to.have.status(200); pm.expect(Number(pm.response.json().price)).to.be.above(0); });"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Candles (symbol with a slash)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{marketUrl}}/candles/BTC/USDT?interval=1m&limit=100",
+              "host": ["{{marketUrl}}"],
+              "path": ["candles", "BTC", "USDT"],
+              "query": [
+                { "key": "interval", "value": "1m" },
+                { "key": "limit", "value": "100" }
+              ]
+            },
+            "description": "Served by /candles/{symbol:path}; a raw %2F also works."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 + OHLCV rows', () => { pm.response.to.have.status(200); const rows = pm.response.json(); pm.expect(rows).to.be.an('array'); if (rows.length) pm.expect(rows[0]).to.have.keys('timestamp','open','high','low','close','volume'); });"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Strategy (Somnang)",
+      "item": [
+        {
+          "name": "List strategies",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{strategyUrl}}/strategies",
+              "host": ["{{strategyUrl}}"],
+              "path": ["strategies"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 + seeded strategy', () => { pm.response.to.have.status(200); pm.expect(pm.response.json()[0].id).to.eql('sma-btc'); });"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update strategy",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"symbol\": \"BTC/USDT\",\n  \"enabled\": true,\n  \"params\": { \"sma_fast\": 9, \"sma_slow\": 21 }\n}"
+            },
+            "url": {
+              "raw": "{{strategyUrl}}/strategies/sma-btc",
+              "host": ["{{strategyUrl}}"],
+              "path": ["strategies", "sma-btc"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 + saved params', () => { pm.response.to.have.status(200); const b = pm.response.json(); pm.expect(b.params.sma_fast).to.eql(9); pm.expect(b.enabled).to.eql(true); });"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Signal history",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{strategyUrl}}/signals?symbol=BTC/USDT&limit=50",
+              "host": ["{{strategyUrl}}"],
+              "path": ["signals"],
+              "query": [
+                { "key": "symbol", "value": "BTC/USDT" },
+                { "key": "limit", "value": "50" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Run now",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{strategyUrl}}/strategies/sma-btc/run",
+              "host": ["{{strategyUrl}}"],
+              "path": ["strategies", "sma-btc", "run"]
+            },
+            "description": "Evaluates once. Saves the new signal id for the order request."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 + signal', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const s = pm.response.json();",
+                  "  pm.expect(['BUY','SELL','HOLD']).to.include(s.signal);",
+                  "  pm.collectionVariables.set('signalId', s.id);",
+                  "});",
+                  "// 502 = not enough candles yet; 503 = Market Data unavailable.",
+                  "pm.test('no upstream error', () => pm.expect(pm.response.code).to.eql(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{strategyUrl}}/health", "host": ["{{strategyUrl}}"], "path": ["health"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Trading (Taingchhay)",
+      "item": [
+        {
+          "name": "Place order",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"symbol\": \"BTC/USDT\",\n  \"side\": \"BUY\",\n  \"quantity\": \"0.001\",\n  \"signal_id\": \"{{signalId}}\"\n}"
+            },
+            "url": { "raw": "{{tradingUrl}}/orders", "host": ["{{tradingUrl}}"], "path": ["orders"] },
+            "description": "Risk rejections are not HTTP errors: 201 with status REJECTED and a reason."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 + decided order', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  const o = pm.response.json();",
+                  "  pm.expect(['FILLED','REJECTED']).to.include(o.status);",
+                  "  pm.collectionVariables.set('orderId', o.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Order history",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{tradingUrl}}/orders?limit=50",
+              "host": ["{{tradingUrl}}"],
+              "path": ["orders"],
+              "query": [{ "key": "limit", "value": "50" }]
+            }
+          }
+        },
+        {
+          "name": "Order detail",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{tradingUrl}}/orders/{{orderId}}",
+              "host": ["{{tradingUrl}}"],
+              "path": ["orders", "{{orderId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 or 404 only', () => pm.expect([200,404]).to.include(pm.response.code));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get risk rules",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{tradingUrl}}/risk-rules", "host": ["{{tradingUrl}}"], "path": ["risk-rules"] }
+          }
+        },
+        {
+          "name": "Update risk rules",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"max_position_pct\": \"10\",\n  \"stop_loss_pct\": \"5\",\n  \"max_open_orders\": 5\n}"
+            },
+            "url": { "raw": "{{tradingUrl}}/risk-rules", "host": ["{{tradingUrl}}"], "path": ["risk-rules"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 + max_open_orders', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().max_open_orders).to.eql(5); });"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{tradingUrl}}/health", "host": ["{{tradingUrl}}"], "path": ["health"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Portfolio (Rayu)",
+      "item": [
+        {
+          "name": "Balance",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{portfolioUrl}}/balance", "host": ["{{portfolioUrl}}"], "path": ["balance"] }
+          }
+        },
+        {
+          "name": "Positions",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{portfolioUrl}}/positions", "host": ["{{portfolioUrl}}"], "path": ["positions"] }
+          }
+        },
+        {
+          "name": "Trade ledger",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{portfolioUrl}}/trades", "host": ["{{portfolioUrl}}"], "path": ["trades"] }
+          }
+        },
+        {
+          "name": "Performance",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{portfolioUrl}}/performance",
+              "host": ["{{portfolioUrl}}"],
+              "path": ["performance"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 + equity', () => { pm.response.to.have.status(200); pm.expect(Number(pm.response.json().equity)).to.be.above(0); });"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset portfolio",
+          "request": {
+            "method": "POST",
+            "url": { "raw": "{{portfolioUrl}}/reset", "host": ["{{portfolioUrl}}"], "path": ["reset"] },
+            "description": "Back to the starting 10,000 USDT and no positions."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{portfolioUrl}}/health", "host": ["{{portfolioUrl}}"], "path": ["health"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notification (Somnang)",
+      "item": [
+        {
+          "name": "Notification history",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{notificationUrl}}/notifications?limit=50",
+              "host": ["{{notificationUrl}}"],
+              "path": ["notifications"],
+              "query": [{ "key": "limit", "value": "50" }]
+            }
+          }
+        },
+        {
+          "name": "Get settings",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{notificationUrl}}/settings", "host": ["{{notificationUrl}}"], "path": ["settings"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 + events list', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().events).to.be.an('array'); });"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update settings",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"events\": [\"order.filled\", \"order.rejected\", \"strategy.signal\"],\n  \"telegram_chat_id\": \"-1001234567890\",\n  \"muted\": false\n}"
+            },
+            "url": { "raw": "{{notificationUrl}}/settings", "host": ["{{notificationUrl}}"], "path": ["settings"] },
+            "description": "Chat IDs are numeric (groups start with -100) or @channel. Replace the placeholder with your own."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('200 + echoed chat id', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().telegram_chat_id).to.not.be.empty; });"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send test message",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{notificationUrl}}/notifications/test",
+              "host": ["{{notificationUrl}}"],
+              "path": ["notifications", "test"]
+            },
+            "description": "200 SENT with a valid bot token + chat id; 422 when no chat id is saved; 502 when Telegram rejects the message."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('handled or clearly reported', () => pm.expect([200,422,502]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) pm.test('SENT', () => pm.expect(pm.response.json().status).to.eql('SENT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pipeline result (Jenkins)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"job\": \"Tsn168/DevOps-Final_Project/main\",\n  \"build\": \"42\",\n  \"status\": \"success\",\n  \"url\": \"http://localhost:8080/job/atb/job/main/42/\"\n}"
+            },
+            "url": {
+              "raw": "{{notificationUrl}}/notifications/pipeline",
+              "host": ["{{notificationUrl}}"],
+              "path": ["notifications", "pipeline"]
+            },
+            "description": "Same body the Jenkinsfile sends. Always sent, even when muted."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('handled or clearly reported', () => pm.expect([200,422,502]).to.include(pm.response.code));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{notificationUrl}}/health",
+              "host": ["{{notificationUrl}}"],
+              "path": ["health"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
