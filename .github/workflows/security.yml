@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 10
     steps:
       # Pinned to actions/checkout v4.2.2 by SHA (same pin as release.yml).
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0 # scan the whole history, not just the last commit
       - name: Gitleaks
@@ -49,7 +49,7 @@ jobs:
     outputs:
       matrix: ${{ steps.find.outputs.matrix }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       # Every folder with a requirements.txt, so new services (e.g. portfolio) are picked up automatically.
       - id: find
         run: |
@@ -71,7 +71,7 @@ jobs:
       run:
         working-directory: backend/services/${{ matrix.service }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       # A venv, because Ubuntu's system Python refuses pip installs (PEP 668).
       - name: Install tools
         run: |
@@ -91,7 +91,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install Semgrep
         run: |
           python3 -m venv "$RUNNER_TEMP/tools"
@@ -113,7 +113,7 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: npm audit (high and critical block)
         run: npm audit --audit-level=high
 
@@ -122,7 +122,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: hadolint
         run: |
           status=0
