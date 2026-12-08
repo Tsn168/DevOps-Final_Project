@@ -1,0 +1,30 @@
+# Jenkins controller on VM 1 (README §9 VM setup step 4).
+#   cp .env.example .env   # fill in the values; .env stays on the server
+#   docker compose up -d --build
+# Jenkins builds images through the host Docker socket, so the container joins
+# the socket's group: DOCKER_GID=$(stat -c %g /var/run/docker.sock)
+name: atb-jenkins
+
+services:
+  jenkins:
+    build: .
+    image: atb-jenkins:local
+    restart: unless-stopped
+    env_file: .env
+    group_add:
+      - "${DOCKER_GID:?set DOCKER_GID in .env}"
+    ports:
+      - "8080:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - ./casc.yaml:/var/jenkins_conf/casc.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/login"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+volumes:
+  jenkins_home:
