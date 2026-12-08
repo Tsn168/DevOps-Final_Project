@@ -849,7 +849,7 @@ Compose installation and GitHub repository settings, respectively.
 
 #### C4. Cloud deployment — **Reach**
 
-- [ ] Docker Hub repos (`atb-*`) + access token
+- [x] Docker Hub repos (`atb-*`) + access token
 - [ ] VM 1 (Jenkins + staging) and VM 2 (production): Docker, `deploy` user, firewall
 - [ ] `docker-compose.prod.yml` + `.env` on servers (not in git)
 - [ ] Domain or public IP for the dashboard; documented rollback procedure
@@ -1012,7 +1012,7 @@ Every requirement from *DevOps_Project 2026.pdf* mapped to how we meet it and wh
 | Item                     | Link                                                                                                                                         |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Source code (GitHub)     | _TBD_                                                                                                                                      |
-| Docker Hub images        | _TBD_ (`atb-market-data`, `atb-strategy`, `atb-trading`, `atb-portfolio`, `atb-notification`, `atb-gateway`, `atb-frontend`) |
+| Docker Hub images        | [hub.docker.com/u/kaizen006](https://hub.docker.com/u/kaizen006) (`atb-market-data`, `atb-strategy`, `atb-trading`, `atb-portfolio`, `atb-notification`, `atb-gateway`, `atb-frontend`) |
 | Web dashboard (frontend) | _TBD_                                                                                                                                      |
 | Deployed API (gateway)   | _TBD_                                                                                                                                      |
 | Swagger docs             | _TBD_                                                                                                                                      |
