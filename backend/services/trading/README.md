@@ -10,12 +10,12 @@ Owner: **Taingchhay**. Turns strategy signals into simulated orders, applying ri
 | API contract (draft) | ✅ [`docs/api/trading.openapi.yaml`](../../../docs/api/trading.openapi.yaml) (needs the team contract session) |
 | Event format | ✅ **Agreed** with Somnang: [`docs/events/order-events.md`](../../../docs/events/order-events.md) |
 | FastAPI app: `POST/GET /orders`, `/orders/{id}`, `GET/PUT /risk-rules`, `/health` (checks the DB), `/metrics` | ✅ |
-| HTTP calls to Portfolio + Market Data (timeout + retry, `X-Request-ID` forwarded) | ✅ Market Data matches Inike's service (`GET /prices/BTC/USDT`). Portfolio shapes are **assumed** (`app/clients.py`) until Rayu's service exists |
+| HTTP calls to Portfolio + Market Data (timeout + retry, `X-Request-ID` forwarded) | ✅ Matches both real services: Market Data (`GET /prices/BTC/USDT`) and Portfolio (`/balance`, `/positions`, `/performance`, `POST /trades`) |
 | `trading-db`: SQLAlchemy tables `orders` + `risk_rules`, Alembic migration `0001` | ✅ SQLite locally, Postgres in Docker. Migration tested against the models |
 | RabbitMQ publisher (aio-pika, `atb.events`, persistent, `message_id` = `event_id`) | ✅ Tested with a fake broker. Not yet run against a real RabbitMQ (no Compose yet, Inike C1) |
 | JSON logs with `request_id`; request metrics + `atb_orders_total` | ✅ Same log format as Strategy/Notification |
 | Dockerfile (slim, non-root, healthcheck, runs migrations on start) | ✅ Written, passes the non-root check. ⚠️ Not built yet (no Docker on this laptop) |
-| Integration test Trading → Portfolio | ⏳ Portfolio Service (Rayu A4) |
+| Integration test Trading → Portfolio | ✅ `tests/integration/`, real Trading against a running Portfolio over HTTP (skipped unless `TRADING_IT_PORTFOLIO_URL` is set). 4/4 pass locally |
 
 ## Layout
 
@@ -39,6 +39,7 @@ app/domain/            # pure logic: no HTTP, no DB
 └── events.py          # order.filled / order.rejected message builder
 tests/unit/            # domain, store, publisher, migration tests
 tests/api/             # API tests on in-memory SQLite; Market Data + Portfolio faked with httpx.MockTransport
+tests/integration/     # Trading -> real Portfolio over HTTP (needs TRADING_IT_PORTFOLIO_URL)
 ```
 
 ## Run the service locally
@@ -91,4 +92,7 @@ pytest                        # unit + API tests, coverage gate (≥ 70 %)
 ruff check . && ruff format --check .
 bandit -c pyproject.toml -r app
 pip-audit -r requirements.txt
+
+# Integration with a running Portfolio Service (it gets reset, so use a throwaway one)
+TRADING_IT_PORTFOLIO_URL=http://localhost:8004 pytest tests/integration --no-cov
 ```
