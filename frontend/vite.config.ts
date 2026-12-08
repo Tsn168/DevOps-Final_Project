@@ -7,6 +7,34 @@ import react from '@vitejs/plugin-react';
 const gatewayUrl = process.env.VITE_GATEWAY_URL ?? 'http://localhost:8080';
 const marketDataUrl = process.env.VITE_MARKETDATA_URL ?? 'http://localhost:8000';
 
+// VITE_LOCAL_BACKEND=1: skip the gateway and proxy each /api/<service> straight
+// to the ports scripts/run-backend.sh uses, stripping the prefix like the gateway does.
+const localPorts = {
+  market: 8001,
+  strategy: 8002,
+  trading: 8003,
+  portfolio: 8004,
+  notification: 8005,
+};
+const localProxy = Object.fromEntries(
+  Object.entries(localPorts).map(([service, port]) => [
+    `/api/${service}`,
+    {
+      target: `http://localhost:${port}`,
+      changeOrigin: true,
+      rewrite: (path: string) => path.replace(new RegExp(`^/api/${service}`), ''),
+    },
+  ]),
+);
+const defaultProxy = {
+  '/api/market': {
+    target: marketDataUrl,
+    changeOrigin: true,
+    rewrite: (path: string) => path.replace(/^\/api\/market/, ''),
+  },
+  '/api': { target: gatewayUrl, changeOrigin: true },
+};
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -14,14 +42,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: {
-      '/api/market': {
-        target: marketDataUrl,
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/market/, ''),
-      },
-      '/api': { target: gatewayUrl, changeOrigin: true },
-    },
+    proxy: process.env.VITE_LOCAL_BACKEND === '1' ? localProxy : defaultProxy,
   },
   test: {
     globals: true,
