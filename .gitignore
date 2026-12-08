@@ -11,11 +11,17 @@ __pycache__/
 .coverage
 htmlcov/
 
+# Local environment files; keep the example templates tracked
+.env
+.env.*
+!.env.example
+
 # Local Market Data SQLite database and journal files
 backend/services/marketdata/marketdata.db*
 
 # Frontend build output
 dist/
+
 coverage/
 # Local Market Data SQLite database and journal files
 backend/services/marketdata/marketdata.db*

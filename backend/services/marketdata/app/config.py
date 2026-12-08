@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MARKETDATA_", env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+asyncpg://marketdata:marketdata@marketdata-db:5432/marketdata"
+    binance_api_url: str = "https://api.binance.com/api/v3"
     symbols: str = "BTC/USDT,ETH/USDT"
     poll_interval_seconds: float = Field(default=10, gt=0)
     request_timeout_seconds: float = Field(default=5, gt=0)

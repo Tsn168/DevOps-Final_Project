@@ -10,7 +10,7 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-In dev, every `/api/*` request is proxied to the API gateway at `http://localhost:8080`. Start the backend with `docker compose up` from the repo root. To use a different gateway, set `VITE_GATEWAY_URL`. If the backend isn't running, pages show their error state and the status bar shows every service as red. That's expected.
+In dev, `/api/market/*` is proxied directly to the Market Data Service at `http://localhost:8000`, and other `/api/*` requests go through the API gateway at `http://localhost:8080`. Start the Market Data Service for the Market page; start the full backend (for example, `docker compose up` from the repo root) for the other services. Set `VITE_MARKETDATA_URL` or `VITE_GATEWAY_URL` to use different addresses. If a backend isn't running, its page shows an error and the status bar marks that service as unavailable.
 
 | Command                           | What it does                                                             |
 | --------------------------------- | ------------------------------------------------------------------------ |

@@ -65,9 +65,7 @@ def _load_portfolio():
         # by Market Data; without it the real client cannot be imported at all.
         return None
 
-    saved = {
-        name: module for name, module in sys.modules.items() if name == "app" or name.startswith("app.")
-    }
+    saved = {name: module for name, module in sys.modules.items() if name == "app" or name.startswith("app.")}
     for name in saved:
         del sys.modules[name]
     sys.path.insert(0, str(PORTFOLIO_ROOT))
@@ -142,9 +140,7 @@ class RecordingASGI:
         record: dict[str, Any] = {
             "method": scope["method"],
             "path": scope["path"],
-            "headers": {
-                key.decode().lower(): value.decode() for key, value in scope.get("headers", [])
-            },
+            "headers": {key.decode().lower(): value.decode() for key, value in scope.get("headers", [])},
             "status": None,
             "response_headers": {},
         }
@@ -169,9 +165,10 @@ class RecordingASGI:
 @pytest.mark.asyncio
 async def test_real_router_accepts_the_slashless_form_portfolio_sends(tmp_path):
     """`GET /prices/BTCUSDT` (what Portfolio sends) must resolve, not 404."""
-    async with running_market_data(tmp_path) as app, httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url=REQUEST_PREFIX
-    ) as wire:
+    async with (
+        running_market_data(tmp_path) as app,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=REQUEST_PREFIX) as wire,
+    ):
         await seed_price(app)
 
         slashless = await wire.get("/prices/BTCUSDT")
@@ -222,9 +219,10 @@ async def test_every_spelling_the_client_accepts_reaches_the_same_price(tmp_path
 @pytest.mark.asyncio
 @needs_portfolio
 async def test_market_data_answer_keeps_the_configured_display_symbol(tmp_path):
-    async with running_market_data(tmp_path) as app, httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url=REQUEST_PREFIX
-    ) as wire:
+    async with (
+        running_market_data(tmp_path) as app,
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=REQUEST_PREFIX) as wire,
+    ):
         await seed_price(app)
         response = await wire.get("/prices/BTCUSDT")
 
