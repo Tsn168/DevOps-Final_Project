@@ -1,6 +1,6 @@
 // CD pipeline (README §8.3, C3), run by the `atb` multibranch job that
-// infra/jenkins/casc.yaml creates. Stages that need the root docker-compose.yml
-// or the staging/prod VMs are declared but skipped until those exist.
+// infra/jenkins/casc.yaml creates. The deploy stages stay skipped until the
+// servers are configured (STAGING_SSH and PRODUCTION_SSH in infra/jenkins/.env).
 
 // Every image the pipeline builds. `dir` changes trigger a rebuild of that image.
 def SERVICES = [
@@ -25,9 +25,8 @@ def TEST_COMMANDS = [
                   ' && npx vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml'],
 ]
 
-// Flip to true as each dependency lands (see the stage comments).
-def COMPOSE_READY = false  // root docker-compose.yml (Inike)
-def DEPLOY_READY  = false  // VMs + infra/deploy/docker-compose.prod.yml (Reach)
+// Deploys run once both servers are set: deploy@<host> SSH targets (casc.yaml).
+def deployReady() { env.STAGING_SSH?.trim() && env.PRODUCTION_SSH?.trim() }
 
 def built = []  // services whose image this build produced
 
@@ -106,13 +105,20 @@ pipeline {
             }
         }
 
-        // Needs the root docker-compose.yml (Inike): docker compose -p ci-$BUILD_NUMBER up,
-        // backend E2E (signal -> order -> portfolio -> notification), Playwright,
-        // gateway routing test (infra/gateway/tests/routing-test.sh), then down -v.
+        // The whole system from this build's images in an isolated Compose project
+        // (same compose files as production): gateway routing test, Postman API
+        // suite (signal -> order -> portfolio -> notification) and Playwright, then down -v.
         stage('Integration + E2E') {
-            when { expression { COMPOSE_READY } }
             steps {
-                error 'Integration stage enabled but not implemented yet'
+                script {
+                    // Services this build did not rebuild run their current :latest.
+                    for (svc in SERVICES - built) {
+                        def repo = imageRepo(svc)
+                        sh "docker pull -q ${repo}:latest && docker tag ${repo}:latest ${repo}:${env.IMAGE_TAG}" +
+                           " || docker build -t ${repo}:${env.IMAGE_TAG} ${svc.dir}"
+                    }
+                }
+                sh "infra/jenkins/scripts/integration.sh atb-ci-${env.BUILD_NUMBER} ${env.IMAGE_TAG} reports/integration"
             }
         }
 
@@ -174,26 +180,42 @@ pipeline {
             }
         }
 
-        // Needs the VMs, the SSH deploy key credential and docker-compose.prod.yml.
+        // infra/deploy/remote-deploy.sh copies the compose bundle to the server and runs
+        // infra/deploy/deploy.sh there: pull this tag, wait for healthy, smoke test
+        // (gateway routing test); a failed smoke test redeploys the previous tag.
         stage('Deploy to staging') {
-            when { allOf { branch 'main'; expression { DEPLOY_READY } } }
-            steps { error 'Deploy stage enabled but not implemented yet' }
+            when { allOf { anyOf { branch 'main'; buildingTag() }; expression { deployReady() } } }
+            steps {
+                sshagent(['deploy-ssh']) {
+                    sh "infra/deploy/remote-deploy.sh ${env.STAGING_SSH} staging deploy ${env.IMAGE_TAG}"
+                }
+            }
         }
-        stage('Smoke test + OWASP ZAP (staging)') {
-            when { allOf { branch 'main'; expression { DEPLOY_READY } } }
-            steps { error 'Staging checks enabled but not implemented yet' }
+        // Baseline scan of the running staging dashboard + API. Fails on FAIL-level
+        // alerts only (-I: warnings are reported, not blocking; gate policy README §11).
+        stage('OWASP ZAP (staging)') {
+            when { allOf { anyOf { branch 'main'; buildingTag() }; expression { deployReady() && env.STAGING_URL?.trim() } } }
+            steps {
+                sh "infra/jenkins/scripts/zap-baseline.sh ${env.STAGING_URL} reports/zap"
+            }
         }
         stage('Approve production') {
-            when { allOf { branch 'main'; expression { DEPLOY_READY } } }
+            when { allOf { anyOf { branch 'main'; buildingTag() }; expression { deployReady() } } }
             steps {
                 timeout(time: 1, unit: 'DAYS') {
                     input message: "Deploy ${env.IMAGE_TAG} to production?", ok: 'Deploy'
                 }
             }
         }
+        // Same deploy on the production server. deploy.sh exits 1 after an automatic
+        // rollback (previous tag is live again) and 2 if the rollback failed too.
         stage('Deploy to production') {
-            when { allOf { branch 'main'; expression { DEPLOY_READY } } }
-            steps { error 'Production deploy enabled but not implemented yet (incl. rollback on failed smoke test)' }
+            when { allOf { anyOf { branch 'main'; buildingTag() }; expression { deployReady() } } }
+            steps {
+                sshagent(['deploy-ssh']) {
+                    sh "infra/deploy/remote-deploy.sh ${env.PRODUCTION_SSH} production deploy ${env.IMAGE_TAG}"
+                }
+            }
         }
     }
 

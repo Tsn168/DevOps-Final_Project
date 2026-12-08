@@ -552,12 +552,16 @@ Jenkins' Prometheus plugin exposes build metrics → Grafana **CI/CD dashboard**
 
 **VM setup (Reach):**
 
-1. Create both VMs (Ubuntu 24.04). Pick a region where Binance's public API isn't blocked (e.g. Singapore). Firewall: prod opens 80 (gateway) + 3000 (Grafana); VM 1 opens 8080 (Jenkins, login required) + staging gateway port.
-2. Install Docker + Compose plugin; create a `deploy` user with an SSH key that Jenkins uses.
-3. Put `.env` files on each server (secrets stay on the server, never in git).
-4. Run Jenkins from `infra/jenkins/docker-compose.yml` with JCasC; add the GitHub webhook.
+Step by step, with every command: [`infra/deploy/README.md`](infra/deploy/README.md).
 
-**Rollback:** automatic in Jenkins on a failed smoke test, or manually: `IMAGE_TAG=<previous-sha> docker compose up -d`.
+1. Create both VMs (Ubuntu 24.04). Pick a region where Binance's public API isn't blocked (e.g. Singapore). Firewall: prod opens 80 (gateway) + 3000 (Grafana); VM 1 opens 8080 (Jenkins, login required) + 8081 (staging gateway).
+2. Run `infra/deploy/provision.sh` on each: Docker + Compose plugin, a `deploy` user that only accepts the Jenkins SSH key, `/opt/atb/<env>`, the firewall above.
+3. Put the env file on each server: `/opt/atb/<env>/.env.<env>` from [`infra/deploy/.env.example`](infra/deploy/.env.example) (secrets stay on the server, never in git).
+4. Run Jenkins from `infra/jenkins/docker-compose.yml` with JCasC; set `DEPLOY_SSH_KEY_B64`, `STAGING_SSH`, `PRODUCTION_SSH`, `STAGING_URL` in its `.env`; add the GitHub webhook.
+
+Deploys use [`infra/deploy/docker-compose.prod.yml`](infra/deploy/docker-compose.prod.yml) on top of the root `docker-compose.yml` (Docker Hub images, required passwords, public gateway) through [`infra/deploy/deploy.sh`](infra/deploy/deploy.sh): pull → wait until healthy → smoke test → automatic rollback.
+
+**Rollback:** automatic on a failed smoke test (the previous tag is redeployed and smoke-tested), or manually on the server: `infra/deploy/deploy.sh production rollback`. Procedure and the database caveat: [`infra/deploy/README.md`](infra/deploy/README.md#rollback-procedure).
 
 Local quick start (Docker Engine with the Compose v2 plugin required):
 
