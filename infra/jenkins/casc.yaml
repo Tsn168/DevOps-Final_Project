@@ -23,6 +23,14 @@ jenkins:
           # Notification Service used by the C7 post-step (Somnang)
           - key: NOTIFICATION_URL
             value: "${NOTIFICATION_URL}"
+          # Deploy targets (README §9). Both empty = deploy stages skipped.
+          - key: STAGING_SSH
+            value: "${STAGING_SSH:-}"
+          - key: PRODUCTION_SSH
+            value: "${PRODUCTION_SSH:-}"
+          # Public staging URL scanned by OWASP ZAP
+          - key: STAGING_URL
+            value: "${STAGING_URL:-}"
 
 unclassified:
   location:
@@ -44,7 +52,16 @@ credentials:
               description: GitHub personal access token (repo scan + commit status)
               username: "${GITHUB_USER}"
               password: "${GITHUB_TOKEN}"
-          # Added with the deploy stages: SSH deploy key for the staging/prod VMs.
+          # Private key of the `deploy` user on both servers (infra/deploy/provision.sh),
+          # base64-encoded on one line in .env: base64 -w0 < deploy_key
+          - basicSSHUserPrivateKey:
+              scope: GLOBAL
+              id: deploy-ssh
+              description: SSH key for deploy@ staging/production servers
+              username: deploy
+              privateKeySource:
+                directEntry:
+                  privateKey: "${decodeBase64:${DEPLOY_SSH_KEY_B64:-}}"
 
 # One multibranch job for the repo: builds branches, PRs and v*.*.* tags.
 # The GitHub webhook (Settings -> Webhooks -> ${JENKINS_PUBLIC_URL}/github-webhook/)

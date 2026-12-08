@@ -27,3 +27,4 @@ coverage/
 backend/services/marketdata/marketdata.db*
 # Secrets: .env files stay on the servers (README §9); only .env.example is committed
 .env
+.deploy-state/

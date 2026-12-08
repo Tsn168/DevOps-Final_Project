@@ -24,7 +24,11 @@ check() {
 # header <description> <path> <header name>
 header() {
     local desc="$1" path="$2" name="$3"
-    if curl -s -D - -o /dev/null "$GATEWAY_URL$path" | grep -qi "^$name:"; then pass "$desc"; else fail "$desc: no $name header"; fi
+    # Headers into a variable first: `curl | grep -q` under pipefail fails at random
+    # when grep exits early and curl gets SIGPIPE.
+    local headers
+    headers=$(curl -s -D - -o /dev/null "$GATEWAY_URL$path")
+    if grep -qi "^$name:" <<< "$headers"; then pass "$desc"; else fail "$desc: no $name header"; fi
 }
 
 echo "Gateway: $GATEWAY_URL"
@@ -48,7 +52,7 @@ got=$(curl -s -D - -o /dev/null -H "X-Request-ID: $sent" "$GATEWAY_URL/api/$firs
     | grep -i '^X-Request-ID:' | tr -d '\r' | awk '{print $2}')
 if [[ "$got" == "$sent" ]]; then pass "caller's X-Request-ID kept"; else fail "caller's X-Request-ID kept: got '$got'"; fi
 
-if curl -s -D - -o /dev/null "$GATEWAY_URL/healthz" | grep -qi '^Server: nginx/'; then
+if grep -qi '^Server: nginx/' <<< "$(curl -s -D - -o /dev/null "$GATEWAY_URL/healthz")"; then
     fail "nginx version hidden"
 else
     pass "nginx version hidden"

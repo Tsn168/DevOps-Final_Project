@@ -1,0 +1,80 @@
+# Staging + production override (README §9, checklist C4). Layered on the root
+# docker-compose.yml so both stay one definition of the system:
+#
+#   docker compose -p atb-production --env-file .env.production \
+#     -f docker-compose.yml -f infra/deploy/docker-compose.prod.yml up -d
+#
+# Normally run through infra/deploy/deploy.sh, which also smoke-tests and rolls back.
+# What changes against local development:
+#   - images are pulled from Docker Hub (<DOCKERHUB_USER>/atb-<service>:<IMAGE_TAG>), never built
+#   - every password must be set in the env file: no development defaults
+#   - the gateway (and Grafana) listen publicly; Prometheus and RabbitMQ stay on 127.0.0.1
+#   - the observability stack only starts with COMPOSE_PROFILES=observability (production)
+
+services:
+  market-data:
+    build: !reset null
+    image: ${DOCKERHUB_USER:?set DOCKERHUB_USER}/atb-market-data:${IMAGE_TAG:?set IMAGE_TAG}
+    environment:
+      MARKETDATA_DATABASE_URL: postgresql+asyncpg://${MARKETDATA_DB_USER:?}:${MARKETDATA_DB_PASSWORD:?set MARKETDATA_DB_PASSWORD}@marketdata-db:5432/marketdata
+
+  strategy:
+    build: !reset null
+    image: ${DOCKERHUB_USER:?set DOCKERHUB_USER}/atb-strategy:${IMAGE_TAG:?set IMAGE_TAG}
+    environment:
+      STRATEGY_DATABASE_URL: postgresql+psycopg://${STRATEGY_DB_USER:?}:${STRATEGY_DB_PASSWORD:?set STRATEGY_DB_PASSWORD}@strategy-db:5432/strategy
+      STRATEGY_RABBITMQ_URL: amqp://${RABBITMQ_USER:?set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}@rabbitmq:5672/
+
+  trading:
+    build: !reset null
+    image: ${DOCKERHUB_USER:?set DOCKERHUB_USER}/atb-trading:${IMAGE_TAG:?set IMAGE_TAG}
+    environment:
+      TRADING_DATABASE_URL: postgresql+psycopg://${TRADING_DB_USER:?}:${TRADING_DB_PASSWORD:?set TRADING_DB_PASSWORD}@trading-db:5432/trading
+      TRADING_RABBITMQ_URL: amqp://${RABBITMQ_USER:?set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}@rabbitmq:5672/
+
+  portfolio:
+    build: !reset null
+    image: ${DOCKERHUB_USER:?set DOCKERHUB_USER}/atb-portfolio:${IMAGE_TAG:?set IMAGE_TAG}
+    environment:
+      PORTFOLIO_DATABASE_URL: postgresql+psycopg2://${PORTFOLIO_DB_USER:?}:${PORTFOLIO_DB_PASSWORD:?set PORTFOLIO_DB_PASSWORD}@portfolio-db:5432/portfolio
+
+  notification:
+    build: !reset null
+    image: ${DOCKERHUB_USER:?set DOCKERHUB_USER}/atb-notification:${IMAGE_TAG:?set IMAGE_TAG}
+    environment:
+      NOTIFICATION_DATABASE_URL: postgresql+psycopg2://${NOTIFICATION_DB_USER:?}:${NOTIFICATION_DB_PASSWORD:?set NOTIFICATION_DB_PASSWORD}@notification-db:5432/notification
+      NOTIFICATION_RABBITMQ_URL: amqp://${RABBITMQ_USER:?set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}@rabbitmq:5672/
+
+  frontend:
+    build: !reset null
+    image: ${DOCKERHUB_USER:?set DOCKERHUB_USER}/atb-frontend:${IMAGE_TAG:?set IMAGE_TAG}
+
+  gateway:
+    build: !reset null
+    image: ${DOCKERHUB_USER:?set DOCKERHUB_USER}/atb-gateway:${IMAGE_TAG:?set IMAGE_TAG}
+    ports: !override
+      - "${APP_BIND:-0.0.0.0}:${APP_PORT:?set APP_PORT}:8080"
+
+  rabbitmq:
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?set RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD}
+    ports: !override
+      - "127.0.0.1:${RABBITMQ_MGMT_PORT:-15672}:15672"
+
+  prometheus:
+    profiles: [observability]
+  loki:
+    profiles: [observability]
+  promtail:
+    profiles: [observability]
+  node-exporter:
+    profiles: [observability]
+  cadvisor:
+    profiles: [observability]
+  grafana:
+    profiles: [observability]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
+    ports: !override
+      - "${GRAFANA_PORT:-3000}:3000"
