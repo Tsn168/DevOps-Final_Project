@@ -7,7 +7,7 @@ An autonomous crypto **paper-trading** bot. It pulls live market data, runs a tr
 
 > ⚠️ **Educational project. It uses no real money and is not financial advice.** Orders are simulated against live public market prices.
 
-**Status:** 📝 Scoping / planning. No code yet. This README is the source of truth for the project scope.
+**Status:** 🛠️ Implementation in progress. Completed work is marked in the owner checklists below; this README remains the source of truth for project scope.
 
 ---
 
@@ -115,6 +115,9 @@ The system has **4 core REST services** plus **1 event-driven Notification Servi
 - Polls Binance public API (via `ccxt`) every *N* seconds for configured symbols
 - Stores candles in **`marketdata-db`**
 - Applies a timeout and retries on exchange errors; serves the last cached price if the exchange is down
+- The public Binance API base URL is configurable with `MARKETDATA_BINANCE_API_URL`; the local `.env` is ignored by Git and `.env.example` is safe to commit.
+
+**Implemented:** The FastAPI service, database schema and Alembic migration, background polling, cached-price fallback, bounded exchange retries, health and Prometheus metrics endpoints, and the Market dashboard are in `backend/services/marketdata/` and `frontend/src/pages/market/`. See the [Market Data service guide](backend/services/marketdata/README.md) to run it locally. Compose integration remains pending.
 
 | Method | Endpoint                                    | Description                        |
 | ------ | ------------------------------------------- | ---------------------------------- |
@@ -343,9 +346,11 @@ sequenceDiagram
 .
 ├── backend/                      # ── BACKEND PART ──
 │   ├── services/
-│   │   ├── market-data/          # Inike
+│   │   ├── marketdata/            # Inike: FastAPI service, tests, migration, Dockerfile
 │   │   │   ├── app/              # FastAPI app
+│   │   │   ├── migrations/       # Alembic schema migration
 │   │   │   ├── tests/            # unit + API tests
+│   │   │   ├── .env.example      # local Binance API configuration
 │   │   │   ├── Dockerfile
 │   │   │   └── requirements.txt
 │   │   ├── strategy/             # Somnang
@@ -685,13 +690,14 @@ Every backend service also has to meet the **backend Definition of Done** in [§
 
 #### A1. Market Data Service — **Inike**
 
-- [ ] Endpoints: `/symbols`, `/prices/{symbol}`, `/candles/{symbol}`
-- [ ] `ccxt` Binance poller running every *N* seconds for configured symbols
-- [ ] `marketdata-db` schema + migration (candles table)
-- [ ] Timeout + retry on exchange errors; last-known-price cache when the exchange is down
-- [ ] Unit tests (candle parsing, cache) with exchange mocked; API tests
-- [ ] Metrics: `atb_exchange_fetch_errors_total`, fetch duration
-- [ ] Dockerfile (non-root), added to Compose
+- [x] Endpoints: `/symbols`, `/prices/{symbol}`, `/candles/{symbol}`
+- [x] `ccxt` Binance poller running every *N* seconds for configured symbols
+- [x] `marketdata-db` schema + migration (prices and candles tables)
+- [x] Timeout + retry on exchange errors; last-known-price cache when the exchange is down
+- [x] Unit tests (candle parsing, cache) with exchange mocked; API tests
+- [x] Metrics: `atb_exchange_fetch_errors_total`, fetch duration
+- [x] Non-root Dockerfile
+- [ ] Add Market Data service to Docker Compose
 
 #### A2. Strategy Service — **Somnang**
 
@@ -760,10 +766,11 @@ Every page also has to meet the **frontend Definition of Done** in [§18](#18-co
 
 #### B1. Market page — **Inike**
 
-- [ ] Live price ticker for tracked symbols
-- [ ] Candlestick chart with SMA fast/slow lines; symbol + interval selector
-- [ ] "Exchange unreachable, showing cached price" warning state
-- [ ] Component tests (Vitest)
+- [x] Live price ticker for tracked symbols
+- [x] Candlestick chart with symbol + interval selector
+- [ ] SMA fast/slow lines on the candlestick chart
+- [x] Cached-price indicator when the exchange is unavailable
+- [x] Component tests (Vitest)
 
 ###### B2. Strategy page — **Somnang**
 
