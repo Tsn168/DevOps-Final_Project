@@ -1,0 +1,14 @@
+configuration-as-code
+job-dsl
+workflow-aggregator
+git
+github-branch-source
+basic-branch-build-strategies
+docker-workflow
+ssh-agent
+credentials-binding
+junit
+htmlpublisher
+prometheus
+timestamper
+ws-cleanup
