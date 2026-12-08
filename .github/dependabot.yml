@@ -1,74 +1,87 @@
+# Dependabot: keeps dependencies current (README §8, OWASP A03 supply chain).
+# Kept quiet on purpose: one grouped PR per ecosystem per week, and no
+# major-version jumps (those need a planned upgrade, not a bot PR).
+# Security updates still arrive separately whenever a CVE is published.
 version: 2
 updates:
   - package-ecosystem: pip
-    directory: /backend/services/marketdata
+    directories:
+      - /backend/services/marketdata
+      - /backend/services/strategy
+      - /backend/services/trading
+      - /backend/services/portfolio
+      - /backend/services/notification
+      - /backend/service-template
     schedule:
       interval: weekly
-  - package-ecosystem: pip
-    directory: /backend/services/strategy
-    schedule:
-      interval: weekly
-  - package-ecosystem: pip
-    directory: /backend/services/trading
-    schedule:
-      interval: weekly
-  - package-ecosystem: pip
-    directory: /backend/services/portfolio
-    schedule:
-      interval: weekly
-  - package-ecosystem: pip
-    directory: /backend/services/notification
-    schedule:
-      interval: weekly
-  - package-ecosystem: pip
-    directory: /backend/service-template
-    schedule:
-      interval: weekly
+    open-pull-requests-limit: 1
+    groups:
+      python:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
   - package-ecosystem: npm
     directory: /frontend
     schedule:
       interval: weekly
+    open-pull-requests-limit: 1
+    groups:
+      frontend:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
+
+  # Base images: patch only. A "minor" tag bump here is a new runtime
+  # (python 3.12 -> 3.15 broke the marketdata build, PR #28).
   - package-ecosystem: docker
-    directory: /backend/services/marketdata
+    directories:
+      - /backend/services/marketdata
+      - /backend/services/strategy
+      - /backend/services/trading
+      - /backend/services/portfolio
+      - /backend/services/notification
+      - /backend/service-template
+      - /frontend
+      - /infra/gateway
+      - /infra/jenkins
     schedule:
       interval: weekly
-  - package-ecosystem: docker
-    directory: /backend/services/strategy
-    schedule:
-      interval: weekly
-  - package-ecosystem: docker
-    directory: /backend/services/trading
-    schedule:
-      interval: weekly
-  - package-ecosystem: docker
-    directory: /backend/services/portfolio
-    schedule:
-      interval: weekly
-  - package-ecosystem: docker
-    directory: /backend/services/notification
-    schedule:
-      interval: weekly
-  - package-ecosystem: docker
-    directory: /backend/service-template
-    schedule:
-      interval: weekly
-  - package-ecosystem: docker
-    directory: /frontend
-    schedule:
-      interval: weekly
-  - package-ecosystem: docker
-    directory: /infra/gateway
-    schedule:
-      interval: weekly
-  - package-ecosystem: docker
-    directory: /infra/jenkins
-    schedule:
-      interval: weekly
+    open-pull-requests-limit: 1
+    groups:
+      docker:
+        patterns: ["*"]
+        update-types: [patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
   - package-ecosystem: docker-compose
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 1
+    groups:
+      compose:
+        patterns: ["*"]
+        update-types: [patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
