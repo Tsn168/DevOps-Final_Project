@@ -850,9 +850,9 @@ Compose installation and GitHub repository settings, respectively.
 #### C4. Cloud deployment — **Reach**
 
 - [x] Docker Hub repos (`atb-*`) + access token
-- [ ] VM 1 (Jenkins + staging) and VM 2 (production): Docker, `deploy` user, firewall
-- [ ] `docker-compose.prod.yml` + `.env` on servers (not in git)
-- [ ] Domain or public IP for the dashboard; documented rollback procedure
+- [x] VM 1 (Jenkins + staging) and VM 2 (production): Docker, `deploy` user, firewall *(single-VM fallback from §9: one 8 GB server, 13.140.254.65)*
+- [x] `docker-compose.prod.yml` + `.env` on servers (not in git)
+- [x] Domain or public IP for the dashboard; documented rollback procedure
 
 #### C5. Security — **Taingchhay**
 
@@ -1011,15 +1011,15 @@ Every requirement from *DevOps_Project 2026.pdf* mapped to how we meet it and wh
 
 | Item                     | Link                                                                                                                                         |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Source code (GitHub)     | _TBD_                                                                                                                                      |
+| Source code (GitHub)     | [github.com/Tsn168/DevOps-Final_Project](https://github.com/Tsn168/DevOps-Final_Project) |
 | Docker Hub images        | [hub.docker.com/u/kaizen006](https://hub.docker.com/u/kaizen006) (`atb-market-data`, `atb-strategy`, `atb-trading`, `atb-portfolio`, `atb-notification`, `atb-gateway`, `atb-frontend`) |
-| Web dashboard (frontend) | _TBD_                                                                                                                                      |
-| Deployed API (gateway)   | _TBD_                                                                                                                                      |
-| Swagger docs             | _TBD_                                                                                                                                      |
-| Grafana dashboard        | _TBD_                                                                                                                                      |
-| GitHub Actions runs      | _TBD_                                                                                                                                      |
-| Jenkins (CD pipeline)    | _TBD_                                                                                                                                      |
-| Staging gateway          | _TBD_                                                                                                                                      |
+| Web dashboard (frontend) | http://13.140.254.65 |
+| Deployed API (gateway)   | http://13.140.254.65/api/&lt;service&gt;/… |
+| Swagger docs             | http://13.140.254.65/api/&lt;service&gt;/docs (e.g. `/api/market/docs`) |
+| Grafana dashboard        | http://13.140.254.65:3000 |
+| GitHub Actions runs      | [github.com/Tsn168/DevOps-Final_Project/actions](https://github.com/Tsn168/DevOps-Final_Project/actions) |
+| Jenkins (CD pipeline)    | http://13.140.254.65:8080 (login required) |
+| Staging gateway          | http://13.140.254.65:8081 |
 | Report / Slides          | _TBD_                                                                                                                                      |
 
 ---
