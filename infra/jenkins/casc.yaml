@@ -1,0 +1,80 @@
+# Jenkins Configuration as Code (README §8.3, C3).
+# Every ${VAR} comes from infra/jenkins/.env on the Jenkins VM (never in git);
+# see .env.example. Restarting the container re-applies this file.
+jenkins:
+  systemMessage: "Autonomous Trading Bot CD. Configured by infra/jenkins/casc.yaml; UI changes are overwritten on restart."
+  numExecutors: 2
+  mode: NORMAL
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_ID}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  globalNodeProperties:
+    - envVars:
+        env:
+          # Image names: ${DOCKERHUB_USER}/atb-<service> (README §8.4)
+          - key: DOCKERHUB_USER
+            value: "${DOCKERHUB_USER}"
+
+unclassified:
+  location:
+    url: "${JENKINS_PUBLIC_URL}"
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: dockerhub
+              description: Docker Hub access token (push atb-* images)
+              username: "${DOCKERHUB_USER}"
+              password: "${DOCKERHUB_TOKEN}"
+          - usernamePassword:
+              scope: GLOBAL
+              id: github-token
+              description: GitHub personal access token (repo scan + commit status)
+              username: "${GITHUB_USER}"
+              password: "${GITHUB_TOKEN}"
+          # Added with the deploy stages: SSH deploy key for the staging/prod VMs.
+
+# One multibranch job for the repo: builds branches, PRs and v*.*.* tags.
+# The GitHub webhook (Settings -> Webhooks -> ${JENKINS_PUBLIC_URL}/github-webhook/)
+# triggers it on push; the daily scan is only a fallback.
+jobs:
+  - script: >
+      multibranchPipelineJob('atb') {
+        displayName('Autonomous Trading Bot')
+        description('CD pipeline from the root Jenkinsfile (README 8.3)')
+        branchSources {
+          branchSource {
+            source {
+              github {
+                id('atb-github')
+                repoOwner('Tsn168')
+                repository('DevOps-Final_Project')
+                repositoryUrl('https://github.com/Tsn168/DevOps-Final_Project')
+                configuredByUrl(false)
+                credentialsId('github-token')
+                traits {
+                  gitHubBranchDiscovery { strategyId(1) }
+                  gitHubPullRequestDiscovery { strategyId(1) }
+                  gitHubTagDiscovery()
+                }
+              }
+            }
+            buildStrategies {
+              buildRegularBranches()
+              buildChangeRequests { ignoreTargetOnlyChanges(true); ignoreUntrustedChanges(true) }
+              buildTags { atLeastDays('-1'); atMostDays('7') }
+            }
+          }
+        }
+        orphanedItemStrategy { discardOldItems { numToKeep(10) } }
+        triggers { periodicFolderTrigger { interval('1d') } }
+      }
